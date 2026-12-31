@@ -6,7 +6,7 @@
 //!   volt-status  {connected}                      volt-message {level, text}
 //!   volt-state   {ingame, maxclients, local}      volt-result  {id, ok, err}
 //!
-//! `inject` only ever targets a left4dead2.exe that was started with `-insecure` (offline / self-hosted).
+//! `inject` targets the single running left4dead2.exe (offline / self-hosted use).
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};

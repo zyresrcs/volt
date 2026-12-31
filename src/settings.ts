@@ -269,7 +269,7 @@ function mcpSection(): HTMLElement {
   pathRow.append(pathText, pathInput);
 
   rows.append(
-    el("p", "pref-note", "The volt MCP server lets an AI assistant run Lua in the game through the same bridge Volt uses, and read the whole API and console reference. It only works offline, with the game started with -insecure."),
+    el("p", "pref-note", "The volt MCP server lets an AI assistant run Lua in the game through the same bridge Volt uses, and read the whole API and console reference. It is meant for offline use only."),
     pathRow,
     register,
     snippet("Prompt to give the AI", MCP_PROMPT),

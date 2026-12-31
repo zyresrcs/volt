@@ -215,7 +215,7 @@ function createHomeView(): HTMLElement {
 
   const text = document.createElement("p");
   text.className = "placeholder-text";
-  text.textContent = "Lua scripting for Left 4 Dead 2 (offline, -insecure).";
+  text.textContent = "Lua scripting for Left 4 Dead 2 (offline).";
 
   const state = document.createElement("div");
   state.className = "home-status";
@@ -223,7 +223,7 @@ function createHomeView(): HTMLElement {
 
   const steps = document.createElement("ol");
   steps.className = "home-steps";
-  ["Start Left 4 Dead 2 with -insecure and load a map.", "Open the Editor and press Inject.", "Write a script and press Run. Output appears below the editor."].forEach((t) => {
+  ["Start Left 4 Dead 2 and load a map.", "Open the Editor and press Inject.", "Write a script and press Run. Output appears below the editor."].forEach((t) => {
     const li = document.createElement("li");
     li.textContent = t;
     steps.append(li);

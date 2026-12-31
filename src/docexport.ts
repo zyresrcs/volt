@@ -9,7 +9,7 @@ const FCVAR: [number, string][] = [[1, "UNREGISTERED"], [2, "DEVELOPMENTONLY"], 
 
 const TITLES: Record<ApiScope, [string, string]> = {
   client: ["Volt client Lua API", "Functions available in every script run from Volt or the MCP (game, ent, netvar, cvar, cmd, engine, view, input, ui, draw, nav...). Runs inside left4dead2.exe on the game thread."],
-  server: ["Volt server Lua API (sv.*)", "Natives of server.dll exposed as sv.<Class>.<Function>. Only works on a listen server you host with -insecure. `self` is an entity index for entity classes; nav areas and ladders are script handles."],
+  server: ["Volt server Lua API (sv.*)", "Natives of server.dll exposed as sv.<Class>.<Function>. Only works on a listen server you host. `self` is an entity index for entity classes; nav areas and ladders are script handles."],
   engine: ["Engine interface (VEngineClient013)", "The 180 vtable slots of the client engine interface, with the evidence level for each name."],
 };
 

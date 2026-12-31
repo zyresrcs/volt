@@ -2,7 +2,7 @@
 
 Generada el 2026-12-28 a partir del código fuente (Volt + `L4D2Lua/menu`) y verificada contra los binarios
 con REA (análisis estático de PE) e IDA (`client.dll`, `engine.dll`). Ámbito del proyecto: Left 4 Dead 2
-**offline / `-insecure`** únicamente.
+uso **offline / self-hosted** únicamente.
 
 > Nota terminológica: "cliente/servidor" aparece en DOS sentidos distintos en este proyecto.
 > 1. **Puente Volt ↔ host**: Volt (Tauri) es el *cliente* TCP; el host DLL dentro del juego es el *servidor* TCP.
@@ -30,7 +30,7 @@ Dependencias (REA `inspect_pe_imports`):
 ## 2. Arquitectura general
 
 ```
-┌────────────── Volt (x64, Tauri) ──────────────┐        ┌────────── left4dead2.exe (x86, -insecure) ──────────┐
+┌────────────── Volt (x64, Tauri) ──────────────┐        ┌────────── left4dead2.exe (x86)            ──────────┐
 │ WebView: main.ts / console.ts / luadoc.ts      │        │  menu.dll (host)                                      │
 │  └ iframe editor.html (Monaco)                 │        │   ├ Init thread (resolver, hooks, ConCommand)         │
 │        │ invoke()            ▲ emit()          │        │   ├ ServerThread  TCP 127.0.0.1:<efímero>  ◄──┐       │
@@ -72,7 +72,7 @@ Dependencias (REA `inspect_pe_imports`):
 ### 3.3 Flujo de `inject()`
 1. Si ya hay puente → "Already attached.".
 2. `find_game()`: PowerShell `Get-CimInstance Win32_Process` filtrando `left4dead2.exe` (PID + CommandLine).
-3. Exige **exactamente 1** proceso y que su línea de comandos contenga `-insecure`.
+3. Exige **exactamente 1** proceso `left4dead2.exe`.
 4. `host_dir()`: `%VOLT_HOST_DIR%` → `<dir de volt.exe>\host` (si existe `menu.dll`) → fallback fijo `F:\Projects\L4D2Lua\menu\out`.
 5. Ejecuta `injector.exe <pid> <menu.dll> --confirm-insecure` (sin ventana). Éxito → "Injected into PID N. Waiting for the host to start...". El resto lo hace `session_loop` cuando aparece `session.json`.
 
@@ -117,7 +117,7 @@ Límites: buffer de entrada máx. 4 MiB (si no, cierra); cola de salida máx. 40
 ## 6. Host DLL (`L4D2Lua/menu/menu.cpp` + `*.inc`)
 
 ### 6.1 Arranque (`Init`, hilo creado desde `DllMain`)
-1. Abre `menu.log` junto a la DLL. **Aborta si la línea de comandos no contiene `-insecure`** (Abort 1).
+1. Abre `menu.log` junto a la DLL. No comprueba cómo se inició el juego.
 2. Espera hasta 60 s a `client.dll`, `engine.dll`, `vstdlib.dll`.
 3. Interfaces vía `CreateInterface`: `VClient016`, `VClientEntityList003`, `VEngineClient013`, `VEngineCvar007`. Si falta una, aborta (2).
 4. Resolver por firma de **FrameStageNotify** (slot 34), **CreateMove** (slot 20) y **ConCommand ctor**; verifica que estén en el vtable de `CHLClient`.
@@ -126,7 +126,7 @@ Límites: buffer de entrada máx. 4 MiB (si no, cierra); cola de salida máx. 40
 7. Hooks IAT de `SetCursorPos/ClipCursor/SetCursor` en módulos de "left 4 dead 2" (para soltar el ratón con el menú abierto).
 8. `BridgeStart()` (servidor TCP) y `SpeedStart()`.
 
-Códigos de aborto: 1 sin -insecure, 2 módulos/imagen/interfaz, 3 resolver/ConCommand, 5 D3D9.
+Códigos de aborto: 2 módulos/imagen/interfaz, 3 resolver/ConCommand, 5 D3D9.
 
 ### 6.2 Modelo de hilos (regla de oro)
 - **Todo el Lua corre en el hilo de juego** (`CHLClient::FrameStageNotify` stage 5), igual que callbacks de ConCommand y CreateMove.
@@ -177,7 +177,7 @@ Origen: botón Unload, mensaje `unload` o `l4d2menu unload`. En el hilo de juego
 `Insert` abre/cierra "L4D2Lua test bench": pestañas Status, Game, Threads, Levels, Log; botones "Run resolver checks" y "Run game checks". Libera el ratón escribiendo `cl_mouseenable` (solo con layout verificado).
 
 ### 6.8 `injector.exe`
-`injector <pid> <dll> --confirm-insecure` (segunda puerta). Comprueba existencia de la DLL, abre el proceso, exige proceso **32-bit (WOW64)**, `VirtualAllocEx`+`WriteProcessMemory` de la ruta, `CreateRemoteThread(LoadLibraryW)`, espera 15 s y devuelve el HMODULE (0 = fallo → exit 1).
+`injector <pid> <dll> --confirm-insecure` (argumento obligatorio; ya no comprueba cómo se inició el juego). Comprueba existencia de la DLL, abre el proceso, exige proceso **32-bit (WOW64)**, `VirtualAllocEx`+`WriteProcessMemory` de la ruta, `CreateRemoteThread(LoadLibraryW)`, espera 15 s y devuelve el HMODULE (0 = fallo → exit 1).
 
 ## 7. Verificación con IDA (binarios del juego)
 

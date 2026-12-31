@@ -1,6 +1,6 @@
 # Volt
 
-**Volt** is a small desktop app for writing and running Lua scripts inside **Left 4 Dead 2**, offline only (`-insecure`).
+**Volt** is a small desktop app for writing and running Lua scripts inside **Left 4 Dead 2**, offline only.
 
 It has an editor with autocomplete for the whole API, a searchable API reference, a console catalog, and a live output panel. The app talks to a Lua 5.4 host DLL loaded into the game over a local connection.
 
@@ -28,7 +28,7 @@ Current implemented features include:
 
 ## Quick Start
 
-1. Start Left 4 Dead 2 with `-insecure` and load a map.
+1. Start Left 4 Dead 2 and load a map.
 2. Open Volt, go to the **Editor** and press **Inject**. The status turns green.
 3. Write a script and press **Run** (`Ctrl+Enter`). The output appears in the panel below.
 4. Press the **power** button to detach.

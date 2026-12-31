@@ -22,7 +22,7 @@ Volt is a Tauri app that drives a host DLL inside Left 4 Dead 2. A release is th
 
 ## Known limits to state in the release notes
 
-- Offline / self-hosted only: the host DLL refuses to load unless the game runs with `-insecure`.
+- Offline / self-hosted use only. The injector does not check how the game was started.
 - Server natives (`sv.*`) need a listen server you host; client commands work anywhere in the game.
 - The host and the game are 32-bit; Volt itself is 64-bit.
 - Windows only.

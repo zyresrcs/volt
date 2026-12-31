@@ -101,7 +101,7 @@ const API: ApiGroup[] = [
     ],
   },
   {
-    name: "sv  (server / host-only — needs a listen server started with -insecure; no effect as a plain client on someone else's server)",
+    name: "sv  (server / host-only — needs a listen server that you host; no effect as a plain client on someone else's server)",
     scope: "server",
     entries: [
       { sig: "sv.ready() -> bool", desc: "True once server.dll was found and its build verified (0x982000 / 0x6AFCCCA0). False means the sv.* calls below are no-ops — including on a remote server, since server.dll simply isn't loaded in your process then." },
@@ -130,7 +130,7 @@ const LIMITS = [
   "Scripts run on the game thread, one run at a time, with an instruction budget (a runaway loop is stopped with an error).",
   "Memory is capped at 64 MB per Lua state. Use Reset Lua to drop everything.",
   "No io, os, package or debug libraries, and no dofile/loadfile/require.",
-  "Only attaches to a left4dead2.exe started with -insecure (offline or self-hosted).",
+  "Attaches to the running left4dead2.exe (exactly one). Offline or self-hosted use only.",
 ];
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
@@ -222,11 +222,11 @@ export function createLuaDocView(): HTMLElement {
   const scroll = el("div", "doc-scroll");
 
   scroll.append(el("h1", "doc-title", "Lua API"));
-  scroll.append(el("p", "doc-lead", "Everything available to scripts that run inside Left 4 Dead 2 (offline, -insecure)."));
+  scroll.append(el("p", "doc-lead", "Everything available to scripts that run inside Left 4 Dead 2 (offline)."));
 
   const tabs: { id: string; label: string; sections: Section[]; note: string }[] = [
     { id: "lua", label: "Client", sections: luaSections(), note: "Works against any server. A server you do not own can ignore or correct client-side changes." },
-    { id: "server", label: "Server", sections: serverSections(), note: "Host only: needs a listen server started with -insecure. sv.<Class>.<Function>(self, ...) calls the game's own natives; vectors are 3 numbers; entities go in and come out as entity indexes (the host converts to and from script handles); helpers sv.index, sv.ptr, sv.list." },
+    { id: "server", label: "Server", sections: serverSections(), note: "Host only: needs a listen server that you host. sv.<Class>.<Function>(self, ...) calls the game's own natives; vectors are 3 numbers; entities go in and come out as entity indexes (the host converts to and from script handles); helpers sv.index, sv.ptr, sv.list." },
     { id: "engine", label: "Engine", sections: engineSections(), note: "The 180 slots of the client engine interface and what is known about each." },
   ];
 

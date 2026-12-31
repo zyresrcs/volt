@@ -1,4 +1,4 @@
-// L4D2Lua internal test menu (x86). REFUSES to run unless the process command line has -insecure.
+// L4D2Lua internal test menu (x86). Offline / self-hosted use only.
 // Purpose: in-game test bench for docs/04 items still open (render thread, in-map ConCommand, level change, W2S) and for
 // the offline resolver on LIVE modules. Touches: CHLClient vtable slots 20/34, D3D9 Present/Reset vtable slots, the game
 // WndProc, 1 ConCommand it registers, and (only after layout verification) cl_mouseenable. Everything is restored on Unload.
