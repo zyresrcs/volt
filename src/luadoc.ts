@@ -59,7 +59,7 @@ const API: ApiGroup[] = [
       { sig: "view.screen() -> w, h", desc: "Backbuffer size in pixels." },
       { sig: "view.punch() -> pitch, yaw, roll | nil", desc: "Local player's view punch (the visual recoil kick), m_vecPunchAngle." },
       { sig: "view.set_punch(p, y, r) -> bool", desc: "Overwrites the local view punch. Refuses (false) unless the current value looks like a real angle; values must be within +-90." },
-      { sig: "view.set_angles(pitch, yaw[, roll]) -> bool", desc: "EXPERIMENTAL, not live-tested — the aimbot primitive: calls the engine's own IVEngineClient::SetViewAngles (slot 20), the same value CreateMove sends to the server. Refuses unless the current value looks like a real angle. pitch within +-89, yaw within +-360, roll within +-180." },
+      { sig: "view.set_angles(pitch, yaw[, roll]) -> bool", desc: "EXPERIMENTAL, not live-tested — the aiming primitive: calls the engine's own IVEngineClient::SetViewAngles (slot 20), the same value CreateMove sends to the server. Refuses unless the current value looks like a real angle. pitch within +-89, yaw within +-360, roll within +-180." },
     ],
   },
   {
