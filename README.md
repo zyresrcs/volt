@@ -70,6 +70,7 @@ Build the host (x86, MSVC): host/menu/build.bat. It expects Dear ImGui, which is
 
 * Offline and self-hosted use only. Server natives (`sv.*`) need a listen server that you host.
 * Entities are always **indexes**, never cached pointers.
+* Several offsets and techniques (CL_Move, rapid fire, fake lag, name tricks) were obtained by reading the DLLs of two other L4D2 cheats, **Heaven** and **Supremacy**, with IDA. Their binaries and my notes on them are not included. Addresses belong to the builds that were analysed.
 * Not affiliated with Valve, and nothing made with it should be used on VAC-secured servers.
 
 ---
