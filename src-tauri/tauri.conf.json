@@ -48,10 +48,6 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "resources": {
-      "../release/menu.dll": "menu.dll",
-      "../release/injector.exe": "injector.exe"
-    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

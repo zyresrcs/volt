@@ -6,7 +6,8 @@ Volt is a Tauri app that drives a host DLL inside Left 4 Dead 2. A release is th
 
 | Item | Where it comes from | Where it goes |
 |---|---|---|
-| `volt.exe` (installer or portable) | `npm run tauri build` in this folder | the install folder |
+| `volt.exe` (portable) | `npm run tauri build -- --no-bundle` in this folder | the install folder |
+| `.msi` installer | `npm run tauri build -- --bundles msi --config src-tauri/tauri.release.conf.json` (needs `release\menu.dll` and `release\injector.exe` first) | the installer also copies both files next to `volt.exe` |
 | `menu.dll`, `injector.exe` | `L4D2Lua\menu\out` (build the host first, x86) | next to `volt.exe` (Volt looks there before the development path) |
 | Saved scripts | the user's | `<install>\scripts`, else `%LOCALAPPDATA%\Volt\scripts` (created on first use) |
 | MCP server + docs | `L4D2Lua\mcp` (`volt_mcp.py`, `docs\`) | optional; the Settings > AI / MCP section shows the register command and downloads the docs |

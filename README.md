@@ -53,19 +53,19 @@ Each release has:
 
 | Folder | What |
 |---|---|
-| src/, src-tauri/, public/ | The Volt app (TypeScript + Vite frontend, Rust + Tauri backend) |
-| host/menu/ | Source of menu.dll (the Lua host and bindings) and injector.cpp (the injector.exe loader) |
-| host/resolver/ | Signature, string and vtable resolver used by the host |
-| host/third_party/lua/ | Lua 5.4.7, built as C++ into lua54.lib |
+| `src/`, `src-tauri/`, `public/` | The Volt app (TypeScript + Vite frontend, Rust + Tauri backend) |
+| `host/menu/` | Source of `menu.dll` (the Lua host and bindings) and `injector.cpp` (the `injector.exe` loader) |
+| `host/resolver/` | Signature, string and vtable resolver used by the host |
+| `host/third_party/lua/` | Lua 5.4.7, built as C++ into `lua54.lib` |
 
-Build the app: 
-pm install, then 
-pm run tauri build (or 
-pm run tauri dev).
+Build the app: `npm install`, then `npm run tauri build -- --no-bundle` for a portable `volt.exe` (or `npm run tauri dev`). It builds on its own; `menu.dll` and `injector.exe` are only needed at run time, next to `volt.exe`.
 
-Build the host (x86, MSVC): host/menu/build.bat. It expects Dear ImGui, which is not included, and its paths are those of the author's machine; edit the IM, LUA and Visual Studio lines at the top. The injector is one file: cl /O2 /MT injector.cpp.
+Build the MSI: put `menu.dll` and `injector.exe` in a `release/` folder at the project root, then `npm run tauri build -- --bundles msi --config src-tauri/tauri.release.conf.json`.
+
+Build the host (x86, MSVC): `host/menu/build.bat`. It expects Dear ImGui, which is not included, and its paths are those of the author's machine; edit the `IM`, `LUA` and Visual Studio lines at the top. The injector is one file: `cl /O2 /MT injector.cpp`.
 
 ---
+
 ## Notes
 
 * Offline and self-hosted use only. Server natives (`sv.*`) need a listen server that you host.
