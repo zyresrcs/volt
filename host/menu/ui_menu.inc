@@ -298,7 +298,7 @@ static void DrawVoltMenu(const Live& L, ImGuiIO& io) {
         Section("volt");
         ImVec2 ap = ImGui::GetCursorScreenPos(); DrawVoltIcon(ImGui::GetWindowDrawList(), ImVec2(ap.x, ap.y + 2), 46.f, IM_COL32(255, 255, 255, 255), C_LABEL);
         ImGui::SetCursorScreenPos(ImVec2(ap.x + 44, ap.y + 4)); ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(C_ACTIVE)); ImGui::TextUnformatted("Volt"); ImGui::PopStyleColor();
-        ImGui::SetCursorScreenPos(ImVec2(ap.x + 44, ap.y + 24)); ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(C_LABEL)); ImGui::TextUnformatted("Lua host for Left 4 Dead 2 (offline, -insecure)"); ImGui::PopStyleColor();
+        ImGui::SetCursorScreenPos(ImVec2(ap.x + 44, ap.y + 24)); ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(C_LABEL)); ImGui::TextUnformatted("Lua host for Left 4 Dead 2 (offline)"); ImGui::PopStyleColor();
         ImGui::SetCursorScreenPos(ImVec2(ap.x, ap.y + 62));
         RowText("Toggle the menu", "Insert"); RowText("Unload from the console", "l4d2menu unload"); RowText("Editor, console and docs", "the Volt app");
         ImGui::Dummy(ImVec2(0, 8)); if (Button("Unload host", true)) g_unload = true;
