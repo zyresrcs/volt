@@ -1,0 +1,377 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Editor</title>
+    <style>
+      html,
+      body,
+      #container {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background-color: #0f0f0f;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="container"></div>
+
+    <script src="vs/loader.js"></script>
+    <script>
+      require.config({ paths: { vs: "vs" } });
+
+      const DEFAULT_FILE_NAME = "script.lua";
+
+      const LUA_TOKENS = {
+        defaultToken: "",
+        tokenPostfix: ".lua",
+        keywords: [
+          "and", "break", "continue", "do", "else", "elseif", "end", "export",
+          "for", "function", "goto", "if", "in", "local", "not", "or",
+          "repeat", "return", "then", "until", "while",
+        ],
+        brackets: [
+          { token: "delimiter.bracket", open: "{", close: "}" },
+          { token: "delimiter.array", open: "[", close: "]" },
+          { token: "delimiter.parenthesis", open: "(", close: ")" },
+        ],
+        tokenizer: {
+          root: [
+            [/\{/, "@brackets", "@table"],
+            { include: "@common" },
+          ],
+          table: [
+            [/\{/, "@brackets", "@push"],
+            [/\}/, "@brackets", "@pop"],
+            [/[a-zA-Z_]\w*(?=\s*=(?!=))/, "variable.property"],
+            { include: "@common" },
+          ],
+          common: [
+            [/--\[(=*)\[/, "comment", "@longcomment.$1"],
+            [/--.*$/, "comment"],
+            [/\[(=*)\[/, "string", "@longstring.$1"],
+            [/"/, "string", "@dstring"],
+            [/'/, "string", "@sstring"],
+            [/0[xX][0-9a-fA-F_]+/, "number.hex"],
+            [/\d+(\.\d+)?([eE][\-+]?\d+)?/, "number"],
+            [/\.\.\.|\.\.=?/, "operator"],
+            [/(\.)([a-zA-Z_]\w*)(?=\s*[({"'])/, ["delimiter", "entity.name.function"]],
+            [/(\.)([a-zA-Z_]\w*)/, ["delimiter", "variable.property"]],
+            [/(function)(\s+)([a-zA-Z_]\w*)(?=\s*\()/, ["keyword", "", "entity.name.function"]],
+            [/(true|false|nil)\b/, "constant.language"],
+            [/self\b/, "variable.language.self"],
+            [
+              /[a-zA-Z_]\w*(?=\s*[({"'])/,
+              { cases: { "@keywords": "keyword", "@default": "entity.name.function" } },
+            ],
+            [
+              /[a-zA-Z_]\w*/,
+              { cases: { "@keywords": "keyword", "@default": "identifier" } },
+            ],
+            [/[()\[\]{}]/, "@brackets"],
+            [/==|~=|<=|>=|->|\/\/=?|[+\-*\/%^#=<>:|&?]=?/, "operator"],
+            [/[;,.]/, "delimiter"],
+          ],
+          longcomment: [
+            [
+              /\](=*)\]/,
+              { cases: { "$1==$S2": { token: "comment", next: "@pop" }, "@default": "comment" } },
+            ],
+            [/[^\]]+/, "comment"],
+            [/./, "comment"],
+          ],
+          longstring: [
+            [
+              /\](=*)\]/,
+              { cases: { "$1==$S2": { token: "string", next: "@pop" }, "@default": "string" } },
+            ],
+            [/[^\]]+/, "string"],
+            [/./, "string"],
+          ],
+          dstring: [
+            [/\\./, "string.escape"],
+            [/"/, "string", "@pop"],
+            [/[^\\"]+/, "string"],
+            [/./, "string"],
+          ],
+          sstring: [
+            [/\\./, "string.escape"],
+            [/'/, "string", "@pop"],
+            [/[^\\']+/, "string"],
+            [/./, "string"],
+          ],
+        },
+      };
+
+      const THEME = {
+        base: "vs-dark",
+        inherit: true,
+        rules: [
+          { token: "keyword", foreground: "6f7bd1", fontStyle: "bold" },
+          { token: "storage.type", foreground: "5aa3b3" },
+          { token: "support.type", foreground: "5aa3b3" },
+          { token: "entity.name.function", foreground: "9d8ce0" },
+          { token: "identifier", foreground: "b4b4b4" },
+          { token: "comment", foreground: "5f5f5f", fontStyle: "italic" },
+          { token: "variable.language.self", foreground: "5f5f5f", fontStyle: "italic" },
+          { token: "variable.property", foreground: "b878b6" },
+          { token: "string", foreground: "6faa86" },
+          { token: "string.escape", foreground: "bda878" },
+          { token: "number", foreground: "bda878" },
+          { token: "number.hex", foreground: "bda878" },
+          { token: "constant.language", foreground: "bda878" },
+          { token: "operator", foreground: "b58b8b" },
+          { token: "delimiter", foreground: "898989" },
+          { token: "delimiter.bracket", foreground: "a0a0a0" },
+        ],
+        colors: {
+          "editor.background": "#0f0f0f",
+          "editor.foreground": "#bdbdbd",
+          "editorGutter.background": "#0f0f0f",
+          "editorCursor.foreground": "#8f8f8f",
+          "editorLineNumber.foreground": "#4a4a4a",
+          "editorLineNumber.activeForeground": "#a8a8a8",
+          "editor.lineHighlightBackground": "#ffffff08",
+          "editor.lineHighlightBorder": "#00000000",
+          "editor.selectionBackground": "#4a4a4a80",
+          "editor.inactiveSelectionBackground": "#33333380",
+          "editor.selectionHighlightBackground": "#ffffff14",
+          "editor.wordHighlightBackground": "#ffffff12",
+          "editorIndentGuide.background1": "#ffffff0c",
+          "editorIndentGuide.activeBackground1": "#ffffff24",
+          "editorBracketMatch.background": "#ffffff1a",
+          "editorBracketMatch.border": "#00000000",
+          "editorWidget.background": "#171717",
+          "editorWidget.border": "#2a2a2a",
+          "editorSuggestWidget.background": "#171717",
+          "editorSuggestWidget.border": "#2a2a2a",
+          "editorSuggestWidget.selectedBackground": "#262626",
+          "editorHoverWidget.background": "#171717",
+          "editorHoverWidget.border": "#2a2a2a",
+          "editor.findMatchBackground": "#6f7bd155",
+          "editor.findMatchHighlightBackground": "#6f7bd12a",
+          "focusBorder": "#00000000",
+          "scrollbar.shadow": "#00000000",
+          "scrollbarSlider.background": "#ffffff14",
+          "scrollbarSlider.hoverBackground": "#ffffff24",
+          "scrollbarSlider.activeBackground": "#ffffff30",
+        },
+      };
+
+      let editor = null;
+      let pendingCode = "";
+      let currentName = DEFAULT_FILE_NAME;
+      let currentPath = null;
+
+      function notifyParent(type) {
+        if (window.parent !== window) {
+          window.parent.postMessage({ type }, "*");
+        }
+      }
+
+      window.GetCode = function () {
+        return editor ? editor.getValue() : pendingCode;
+      };
+
+      window.SetCode = function (code) {
+        if (editor) {
+          editor.setValue(code);
+          editor.setScrollPosition({ scrollTop: 0, scrollLeft: 0 });
+        } else {
+          pendingCode = code;
+        }
+      };
+
+      window.ClearCode = function () {
+        if (!editor) {
+          pendingCode = "";
+          return;
+        }
+
+        const model = editor.getModel();
+        if (!model) return;
+
+        editor.executeEdits("clear", [{ range: model.getFullModelRange(), text: "" }]);
+        editor.pushUndoStop();
+        editor.focus();
+      };
+
+      window.OpenFile = function (path, name, content) {
+        currentPath = path || null;
+        currentName = name || DEFAULT_FILE_NAME;
+        window.SetCode(content || "");
+      };
+
+      window.GetActiveFile = function () {
+        return {
+          name: currentName,
+          content: window.GetCode(),
+          path: currentPath,
+        };
+      };
+
+      window.MarkSaved = function (path) {
+        currentPath = path;
+        currentName = path;
+      };
+
+      window.FocusEditor = function () {
+        if (editor) editor.focus();
+      };
+
+      // Layout-only options pushed by Volt's settings (font size, wrapping, minimap). Colours are never touched.
+      window.ApplyEditorOptions = function (opts) {
+        window.__editorOpts = opts;
+        if (editor) editor.updateOptions(opts);
+      };
+
+      require(["vs/editor/editor.main"], function () {
+        require(["vs/basic-languages/monaco.contribution"], function () {
+          monaco.languages.setMonarchTokensProvider("lua", LUA_TOKENS);
+          monaco.editor.defineTheme("Volt", THEME);
+
+
+          // ---- Volt API: autocomplete, hover and signature help (window.VOLT_API is provided by the host page, see apiIndex() in luadoc.ts) ----
+          const apiList = () => window.VOLT_API || [];
+          const typeless = (p) => p.split(":")[0];
+          const sigText = (it) => it.name + "(" + it.params.join(", ") + ")" + (it.ret ? "  ->  " + it.ret : "");
+
+          monaco.languages.registerCompletionItemProvider("lua", {
+            triggerCharacters: ["."],
+            provideCompletionItems(model, position) {
+              const api = apiList();
+              if (!api.length) return { suggestions: [] };
+              const before = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+              const m = /[A-Za-z_][\w.]*$/.exec(before);
+              const prefix = m ? m[0] : "";
+              const lastDot = prefix.lastIndexOf(".");
+              const base = prefix.slice(0, lastDot + 1);
+              const typed = prefix.slice(lastDot + 1);
+              const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: position.column - typed.length, endColumn: position.column };
+              const K = monaco.languages.CompletionItemKind;
+              const out = new Map();
+              for (const it of api) {
+                if (!it.name.startsWith(base)) continue;
+                const rest = it.name.slice(base.length);
+                const dot = rest.indexOf(".");
+                const seg = dot < 0 ? rest : rest.slice(0, dot);
+                if (!seg) continue;
+                if (dot < 0) {
+                  const args = it.params.slice(0, it.required).map((p, i) => "${" + (i + 1) + ":" + typeless(p) + "}").join(", ");
+                  out.set(seg + "()", {
+                    label: seg, kind: K.Function, range, sortText: "1" + seg,
+                    insertText: seg + "(" + args + ")", insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: sigText(it), documentation: { value: it.desc },
+                  });
+                } else if (!out.has(seg)) {
+                  out.set(seg, { label: seg, kind: K.Module, range, sortText: "0" + seg, insertText: seg, detail: "table", command: { id: "editor.action.triggerSuggest", title: "" } });
+                }
+              }
+              return { suggestions: [...out.values()] };
+            },
+          });
+
+          monaco.languages.registerHoverProvider("lua", {
+            provideHover(model, position) {
+              const line = model.getLineContent(position.lineNumber);
+              let start = position.column - 1, end = start;
+              while (start > 0 && /[\w.]/.test(line[start - 1])) start--;
+              while (end < line.length && /\w/.test(line[end])) end++;
+              const word = line.slice(start, end);
+              const it = apiList().find((x) => x.name === word);
+              if (!it) return null;
+              return {
+                range: new monaco.Range(position.lineNumber, start + 1, position.lineNumber, end + 1),
+                contents: [{ value: "```lua\n" + sigText(it) + "\n```" }, { value: it.desc }],
+              };
+            },
+          });
+
+          monaco.languages.registerSignatureHelpProvider("lua", {
+            signatureHelpTriggerCharacters: ["(", ","],
+            provideSignatureHelp(model, position) {
+              const text = model.getValueInRange({ startLineNumber: position.lineNumber, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column });
+              let depth = 0, open = -1, commas = 0;
+              for (let i = text.length - 1; i >= 0; i--) {
+                const c = text[i];
+                if (c === ")") depth++;
+                else if (c === "(") { if (depth === 0) { open = i; break; } depth--; }
+                else if (c === "," && depth === 0) commas++;
+              }
+              if (open < 0) return null;
+              const m = /([A-Za-z_][\w.]*)\s*$/.exec(text.slice(0, open));
+              const it = m && apiList().find((x) => x.name === m[1]);
+              if (!it) return null;
+              return {
+                value: {
+                  signatures: [{ label: it.name + "(" + it.params.join(", ") + ")", documentation: it.desc, parameters: it.params.map((p) => ({ label: p })) }],
+                  activeSignature: 0, activeParameter: Math.min(commas, Math.max(it.params.length - 1, 0)),
+                },
+                dispose() {},
+              };
+            },
+          });
+
+          editor = monaco.editor.create(document.getElementById("container"), {
+            value: pendingCode,
+            language: "lua",
+            theme: "Volt",
+            automaticLayout: true,
+            minimap: { enabled: false },
+            fontSize: 13,
+            lineHeight: 21,
+            fontFamily: "'Cascadia Code', 'JetBrains Mono', Consolas, monospace",
+            fontLigatures: false,
+            padding: { top: 10, bottom: 10 },
+            lineNumbersMinChars: 3,
+            lineDecorationsWidth: 8,
+            glyphMargin: false,
+            folding: true,
+            showFoldingControls: "mouseover",
+            foldingHighlight: false,
+            scrollBeyondLastLine: false,
+            smoothScrolling: true,
+            cursorBlinking: "smooth",
+            cursorSmoothCaretAnimation: "on",
+            renderLineHighlight: "line",
+            matchBrackets: "always",
+            bracketPairColorization: { enabled: true },
+            guides: { bracketPairs: false, indentation: true },
+            overviewRulerBorder: false,
+            overviewRulerLanes: 0,
+            hideCursorInOverviewRuler: true,
+            fixedOverflowWidgets: true,
+            scrollbar: {
+              useShadows: false,
+              verticalScrollbarSize: 8,
+              horizontalScrollbarSize: 8,
+            },
+          });
+          if (window.__editorOpts) editor.updateOptions(window.__editorOpts);
+
+          editor.addCommand(
+            monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
+            function () {
+              notifyParent("editor-save");
+            }
+          );
+
+          editor.addCommand(
+            monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
+            function () {
+              notifyParent("editor-run");
+            }
+          );
+
+          editor.focus();
+        });
+      });
+    </script>
+  </body>
+</html>
+<!-- source by l8z4 -->
