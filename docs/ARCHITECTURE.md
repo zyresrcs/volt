@@ -1,200 +1,200 @@
-# Volt — Documentación completa (cliente / servidor / puente / host)
+# Volt — Full documentation (client / server / bridge / host)
 
-Generada el 2026-12-28 a partir del código fuente (Volt + `L4D2Lua/menu`) y verificada contra los binarios
-con REA (análisis estático de PE) e IDA (`client.dll`, `engine.dll`). Ámbito del proyecto: Left 4 Dead 2
-uso **offline / self-hosted** únicamente.
+Generated on 2026-12-28 from the source code (Volt + `L4D2Lua/menu`) and checked against the binaries
+with REA (static PE analysis) and IDA (`client.dll`, `engine.dll`). Project scope: Left 4 Dead 2,
+**offline / self-hosted** use only.
 
-> Nota terminológica: "cliente/servidor" aparece en DOS sentidos distintos en este proyecto.
-> 1. **Puente Volt ↔ host**: Volt (Tauri) es el *cliente* TCP; el host DLL dentro del juego es el *servidor* TCP.
-> 2. **Juego**: `client.dll`/`engine.dll` (lado cliente) vs `server.dll` (lado servidor, solo existe si tú eres el host de una listen server).
+> Terminology note: "client/server" is used in TWO different senses in this project.
+> 1. **Volt ↔ host bridge**: Volt (Tauri) is the TCP *client*; the host DLL inside the game is the TCP *server*.
+> 2. **The game**: `client.dll`/`engine.dll` (client side) vs `server.dll` (server side, which only exists if you are the host of a listen server).
 
 ---------------------------------------------------------------------------------------------------
 
-## 1. Componentes
+## 1. Components
 
-| Componente | Ruta | Arquitectura | Rol |
+| Component | Path | Architecture | Role |
 |---|---|---|---|
-| **Volt** (UI) | `F:\Projects\Tauri\Volt` | x64, Tauri 2 + TS/Vite + Rust | Editor Monaco, consola, botones Inject/Run/Unload |
-| `volt.exe` | `src-tauri\target\debug\volt.exe` | x86_64 | Binario de Volt (sha256 `f705f374…669a`) |
-| **Host DLL** `menu.dll` | `F:\Projects\L4D2Lua\menu\out\menu.dll` | **x86** | Se inyecta en `left4dead2.exe`; contiene Lua 5.4, hooks, ImGui y el servidor TCP (sha256 `1d028b6c…0fab`, 1 083 904 B, sin exports, imagebase `0x10000000`) |
-| `injector.exe` | `menu\out\injector.exe` | x86 | Inyector LoadLibraryW (sha256 `885fb454…d568`) |
-| Resolver | `L4D2Lua\resolver\resolver.hpp` | — | Resuelve funciones por firma/RTTI/slot y verifica la build |
-| Binarios del juego analizados | `L4D2Lua\work\{client,engine,server,vstdlib,shaderapidx9}.dll` + `.i64` | x86 | Bases IDA |
+| **Volt** (UI) | `F:\Projects\Tauri\Volt` | x64, Tauri 2 + TS/Vite + Rust | Monaco editor, console, Inject/Run/Unload buttons |
+| `volt.exe` | `src-tauri\target\debug\volt.exe` | x86_64 | Volt binary (sha256 `f705f374…669a`) |
+| **Host DLL** `menu.dll` | `F:\Projects\L4D2Lua\menu\out\menu.dll` | **x86** | Injected into `left4dead2.exe`; contains Lua 5.4, hooks, ImGui and the TCP server (sha256 `1d028b6c…0fab`, 1,083,904 B, no exports, imagebase `0x10000000`) |
+| `injector.exe` | `menu\out\injector.exe` | x86 | LoadLibraryW injector (sha256 `885fb454…d568`) |
+| Resolver | `L4D2Lua\resolver\resolver.hpp` | — | Resolves functions by signature/RTTI/slot and checks the build |
+| Analysed game binaries | `L4D2Lua\work\{client,engine,server,vstdlib,shaderapidx9}.dll` + `.i64` | x86 | IDA databases |
 
-Dependencias (REA `inspect_pe_imports`):
-- `menu.dll` importa 7 DLL / 155 funciones: `USER32`(30), `d3d9`(1), `WS2_32`(16), `bcrypt`(1), `KERNEL32`(101), `SHELL32`(2), `IMM32`(4).
-  Winsock = servidor TCP, `bcrypt` = RNG del token, `SHELL32` = `SHGetFolderPath` (LOCALAPPDATA), `d3d9` = `Direct3DCreate9`.
-- `injector.exe`: solo `KERNEL32` (78 imports). APIs clave: `OpenProcess`, `VirtualAllocEx`, `WriteProcessMemory`, `CreateRemoteThread`, `IsWow64Process`.
-- Crates de Volt: `tauri 2`, `tauri-plugin-opener 2`, `serde`, `serde_json` (Cargo.toml). Frontend: `@tauri-apps/api 2`, `@fontsource/inter`, `@fontsource/space-grotesk`, Vite 8, TS 6.
+Dependencies (REA `inspect_pe_imports`):
+- `menu.dll` imports 7 DLLs / 155 functions: `USER32`(30), `d3d9`(1), `WS2_32`(16), `bcrypt`(1), `KERNEL32`(101), `SHELL32`(2), `IMM32`(4).
+  Winsock = TCP server, `bcrypt` = token RNG, `SHELL32` = `SHGetFolderPath` (LOCALAPPDATA), `d3d9` = `Direct3DCreate9`.
+- `injector.exe`: only `KERNEL32` (78 imports). Key APIs: `OpenProcess`, `VirtualAllocEx`, `WriteProcessMemory`, `CreateRemoteThread`, `IsWow64Process`.
+- Volt crates: `tauri 2`, `tauri-plugin-opener 2`, `serde`, `serde_json` (Cargo.toml). Frontend: `@tauri-apps/api 2`, `@fontsource/inter`, `@fontsource/space-grotesk`, Vite 8, TS 6.
 
-## 2. Arquitectura general
+## 2. Overall architecture
 
 ```
 ┌────────────── Volt (x64, Tauri) ──────────────┐        ┌────────── left4dead2.exe (x86)            ──────────┐
 │ WebView: main.ts / console.ts / luadoc.ts      │        │  menu.dll (host)                                      │
 │  └ iframe editor.html (Monaco)                 │        │   ├ Init thread (resolver, hooks, ConCommand)         │
-│        │ invoke()            ▲ emit()          │        │   ├ ServerThread  TCP 127.0.0.1:<efímero>  ◄──┐       │
-│ Rust: bridge.rs                                │  TCP   │   ├ Game thread (FSN stage 5): TODA la ejecución Lua  │
-│   session_loop ──lee session.json──────────────┼───────►│   ├ Render thread (D3D9 Present): ImGui draw/ui       │
-│   TcpStream (CLIENTE) ─── JSON por línea ──────┼────────┼───┘                                                   │
+│        │ invoke()            ▲ emit()          │        │   ├ ServerThread  TCP 127.0.0.1:<ephemeral>  ◄──┐     │
+│ Rust: bridge.rs                                │  TCP   │   ├ Game thread (FSN stage 5): ALL Lua execution      │
+│   session_loop ──reads session.json────────────┼───────►│   ├ Render thread (D3D9 Present): ImGui draw/ui       │
+│   TcpStream (CLIENT) ─── JSON per line ────────┼────────┼───┘                                                   │
 │   inject(): powershell + injector.exe ─────────┼─ LoadLibraryW ─► Init()                                       │
 └────────────────────────────────────────────────┘        └───────────────────────────────────────────────────────┘
-        %LOCALAPPDATA%\L4D2Lua\session.json  {port, token, pid}  (escrito por el host, borrado al descargar)
+        %LOCALAPPDATA%\L4D2Lua\session.json  {port, token, pid}  (written by the host, deleted on unload)
 ```
 
-## 3. Volt — lado Rust (`src-tauri/src`)
+## 3. Volt — Rust side (`src-tauri/src`)
 
 ### 3.1 `main.rs` / `lib.rs`
-`run()` crea el Builder de Tauri, carga `tauri_plugin_opener`, en `setup` llama `bridge::start(app_handle)` y registra los comandos:
+`run()` creates the Tauri Builder, loads `tauri_plugin_opener`, calls `bridge::start(app_handle)` in `setup` and registers the commands:
 `inject`, `execute_script`, `reset_lua`, `bridge_connected`, `unload`.
 
-### 3.2 `bridge.rs` (el *cliente* TCP)
-- **Constantes**: `CREATE_NO_WINDOW = 0x08000000`, `MAX_SCRIPT_BYTES = 1 MiB`. Estado global: `WRITER: Mutex<Option<TcpStream>>`, `NEXT_ID: AtomicU64` (empieza en 1).
-- **`session_loop`** (hilo de fondo, 1 s de intervalo): lee `%LOCALAPPDATA%\L4D2Lua\session.json` → `connect_timeout(127.0.0.1:port, 500 ms)` → `run_connection`.
-- **`run_connection`**: `TCP_NODELAY`, guarda un clon como `WRITER`, envía `{"t":"auth","token":…}` y lee líneas JSON. Reenvía al frontend como eventos Tauri:
+### 3.2 `bridge.rs` (the TCP *client*)
+- **Constants**: `CREATE_NO_WINDOW = 0x08000000`, `MAX_SCRIPT_BYTES = 1 MiB`. Global state: `WRITER: Mutex<Option<TcpStream>>`, `NEXT_ID: AtomicU64` (starts at 1).
+- **`session_loop`** (background thread, 1 s interval): reads `%LOCALAPPDATA%\L4D2Lua\session.json` → `connect_timeout(127.0.0.1:port, 500 ms)` → `run_connection`.
+- **`run_connection`**: `TCP_NODELAY`, stores a clone as `WRITER`, sends `{"t":"auth","token":…}` and reads JSON lines. Forwards them to the frontend as Tauri events:
 
-| Mensaje del host (`t`) | Evento Tauri | Payload |
+| Host message (`t`) | Tauri event | Payload |
 |---|---|---|
 | `hello` | `volt-status` `{connected:true}` + `volt-message` success "Attached to the game (Lua 5.4)" | `build`, `lua` |
 | `print` | `volt-message` | `{level,text}` |
 | `result` | `volt-result` | `{id,ok,err}` |
 | `state` | `volt-state` | `{ingame,maxclients,local}` |
 
-  Al cerrarse el socket: `WRITER=None`; si hubo `hello`, emite `volt-status {connected:false}` y aviso "Disconnected from the game."
-- **Comandos Tauri**
+  When the socket closes: `WRITER=None`; if a `hello` had been received, it emits `volt-status {connected:false}` and the notice "Disconnected from the game."
+- **Tauri commands**
   - `bridge_connected() -> bool`.
-  - `execute_script(code) -> id`: rechaza vacío o >1 MiB; envía `{"t":"run","id":N,"code":…}`.
-  - `reset_lua()`: envía `{"t":"reset"}`.
-  - `unload(quit_game)`: envía `{"t":"unload"}`; si `quit_game`, `taskkill /PID <pid> /F` con el PID de `session.json`.
-  - `inject()`: ver §3.3.
-- `send_line` añade `\n`; si falla la escritura descarta el `WRITER` y devuelve "Connection to the game was lost".
+  - `execute_script(code) -> id`: rejects empty or >1 MiB; sends `{"t":"run","id":N,"code":…}`.
+  - `reset_lua()`: sends `{"t":"reset"}`.
+  - `unload(quit_game)`: sends `{"t":"unload"}`; if `quit_game`, `taskkill /PID <pid> /F` with the PID from `session.json`.
+  - `inject()`: see §3.3.
+- `send_line` appends `\n`; if the write fails it drops the `WRITER` and returns "Connection to the game was lost".
 
-### 3.3 Flujo de `inject()`
-1. Si ya hay puente → "Already attached.".
-2. `find_game()`: PowerShell `Get-CimInstance Win32_Process` filtrando `left4dead2.exe` (PID + CommandLine).
-3. Exige **exactamente 1** proceso `left4dead2.exe`.
-4. `host_dir()`: `%VOLT_HOST_DIR%` → `<dir de volt.exe>\host` (si existe `menu.dll`) → fallback fijo `F:\Projects\L4D2Lua\menu\out`.
-5. Ejecuta `injector.exe <pid> <menu.dll> --confirm-insecure` (sin ventana). Éxito → "Injected into PID N. Waiting for the host to start...". El resto lo hace `session_loop` cuando aparece `session.json`.
+### 3.3 `inject()` flow
+1. If a bridge already exists → "Already attached.".
+2. `find_game()`: PowerShell `Get-CimInstance Win32_Process` filtering `left4dead2.exe` (PID + CommandLine).
+3. Requires **exactly 1** `left4dead2.exe` process.
+4. `host_dir()`: `%VOLT_HOST_DIR%` → `<dir of volt.exe>\host` (if `menu.dll` exists) → fixed fallback `F:\Projects\L4D2Lua\menu\out`.
+5. Runs `injector.exe <pid> <menu.dll> --confirm-insecure` (no window). On success → "Injected into PID N. Waiting for the host to start...". The rest is done by `session_loop` when `session.json` appears.
 
-### 3.4 Configuración Tauri
-- `tauri.conf.json`: id `com.l8z4.volt`, ventana `main` 1000×700 (mín. 700×500), **sin decoraciones**, fondo `#0f0f0f`, `withGlobalTauri: true`, dev `http://localhost:1420`, dist `../dist`.
-- Permisos de ventana: close/minimize/maximize/unmaximize/toggle-maximize/start-dragging/is-maximized/set-always-on-top + `core:event` (listen/default).
+### 3.4 Tauri configuration
+- `tauri.conf.json`: id `com.l8z4.volt`, window `main` 1000×700 (min 700×500), **no decorations**, background `#0f0f0f`, `withGlobalTauri: true`, dev `http://localhost:1420`, dist `../dist`.
+- Window permissions: close/minimize/maximize/unmaximize/toggle-maximize/start-dragging/is-maximized/set-always-on-top + `core:event` (listen/default).
 - `capabilities/default.json`: `core:default`, `opener:default`.
-- Perfil release: LTO, `opt-level 3`, `panic=abort`, `strip`.
+- Release profile: LTO, `opt-level 3`, `panic=abort`, `strip`.
 
 ## 4. Volt — frontend (`src/`)
 
-| Archivo | Función |
+| File | Function |
 |---|---|
-| `main.ts` (434 l.) | Barra de título propia (min/max/cerrar/arrastre/doble clic), navegación de 3 vistas (`home`, `editor`, `lua-doc`), toolbar del editor: **Inject, Run, Unload** (izq.) y **Clear, Open, Save** (der.). Open/Save usan File System Access API (`showOpenFilePicker`/`showSaveFilePicker`, filtros `.lua .luau .txt`). Atajos `editor-run`/`editor-save` llegan por `postMessage` desde el iframe Monaco. `Unload` abre `confirmUnload()` (Cancelar / Unload only / Unload + quit game). |
-| `console.ts` | Panel de salida + `createStatusPill`; `initBridgeEvents()` escucha `volt-status/message/result/state`; exporta `log`, `isAttached`, `onStatus`. |
-| `luadoc.ts` | Vista "Lua API" estática: array `API` agrupado por `scope` `client`/`server`, ejemplo y límites. **Debe mantenerse sincronizado** con `luahost.inc`/`entsv.inc`. |
-| `confirm.ts` | Diálogo propio (sin plugin Tauri). |
-| `notifications.ts`, `motion.ts`, `styles.css` | Toasts, animaciones, estilos. |
-| `public/editor.html` + `public/vs/**` | Monaco (loader.js), fuentes JetBrains Mono. |
+| `main.ts` (434 lines) | Custom title bar (min/max/close/drag/double-click), navigation between 3 views (`home`, `editor`, `lua-doc`), editor toolbar: **Inject, Run, Unload** (left) and **Clear, Open, Save** (right). Open/Save use the File System Access API (`showOpenFilePicker`/`showSaveFilePicker`, filters `.lua .luau .txt`). The `editor-run`/`editor-save` shortcuts arrive by `postMessage` from the Monaco iframe. `Unload` opens `confirmUnload()` (Cancel / Unload only / Unload + quit game). |
+| `console.ts` | Output panel + `createStatusPill`; `initBridgeEvents()` listens to `volt-status/message/result/state`; exports `log`, `isAttached`, `onStatus`. |
+| `luadoc.ts` | Static "Lua API" view: `API` array grouped by `scope` `client`/`server`, example and limits. **Must be kept in sync** with `luahost.inc`/`entsv.inc`. |
+| `confirm.ts` | Custom dialog (no Tauri plugin). |
+| `notifications.ts`, `motion.ts`, `styles.css` | Toasts, animations, styles. |
+| `public/editor.html` + `public/vs/**` | Monaco (loader.js), JetBrains Mono fonts. |
 
-Flujo de usuario: Inject → (host levanta TCP, escribe session.json) → `hello` → Run envía `run` → resultado `result` + `print`.
+User flow: Inject → (host starts TCP, writes session.json) → `hello` → Run sends `run` → `result` + `print` come back.
 
-## 5. Protocolo del puente (JSON, un objeto por línea, `\n`)
+## 5. Bridge protocol (JSON, one object per line, `\n`)
 
-Transporte: TCP loopback `127.0.0.1:<puerto efímero>`, `listen(1)` (un cliente a la vez), `TCP_NODELAY`, no bloqueante.
-Autenticación: token aleatorio de 16 bytes (32 hex) vía `BCryptGenRandom`; debe llegar en el primer mensaje dentro de **5 s** o se cierra.
+Transport: loopback TCP `127.0.0.1:<ephemeral port>`, `listen(1)` (one client at a time), `TCP_NODELAY`, non-blocking.
+Authentication: random 16-byte token (32 hex characters) from `BCryptGenRandom`; it must arrive in the first message within **5 s** or the connection is closed.
 
 **Volt → host**
 
-| `t` | Campos | Efecto |
+| `t` | Fields | Effect |
 |---|---|---|
-| `auth` | `token` | Autentica; responde `hello`. Token malo → cierra la conexión. |
-| `run` | `id`, `code` | Encola un Job (máx. 1 MiB, si no `result ok:false "script too large (1 MB limit)"`). |
-| `reset` | — | `g_reqReset`: cierra el estado Lua, vacía la cola, emite "Lua state reset". |
-| `unload` | — | `g_unload=true` (equivale a `l4d2menu unload`). |
-| `ping` | — | Responde `{"t":"pong"}` (Volt actual no lo usa). |
+| `auth` | `token` | Authenticates; replies `hello`. Bad token → closes the connection. |
+| `run` | `id`, `code` | Queues a Job (max 1 MiB, otherwise `result ok:false "script too large (1 MB limit)"`). |
+| `reset` | — | `g_reqReset`: closes the Lua state, empties the queue, emits "Lua state reset". |
+| `unload` | — | `g_unload=true` (same as `l4d2menu unload`). |
+| `ping` | — | Replies `{"t":"pong"}` (the current Volt does not use it). |
 
-**Host → Volt**: `hello {build:"l4d2lua-host 1", lua:"5.4"}`, `print {level,text}`, `result {id,ok,err}`, `state {ingame,maxclients,local}` (se envía al cambiar, comprobado cada 30 frames), `pong`.
+**Host → Volt**: `hello {build:"l4d2lua-host 1", lua:"5.4"}`, `print {level,text}`, `result {id,ok,err}`, `state {ingame,maxclients,local}` (sent when it changes, checked every 30 frames), `pong`.
 
-Límites: buffer de entrada máx. 4 MiB (si no, cierra); cola de salida máx. 4000 mensajes; el parser JSON del host es plano (valores string/número/bool) con soporte `\uXXXX` y surrogates. Al conectar se vacía la cola de salida previa.
+Limits: input buffer max 4 MiB (otherwise it closes); output queue max 4000 messages; the host's JSON parser is flat (string/number/bool values) with `\uXXXX` and surrogate support. On connect, the previous output queue is emptied.
 
 ## 6. Host DLL (`L4D2Lua/menu/menu.cpp` + `*.inc`)
 
-### 6.1 Arranque (`Init`, hilo creado desde `DllMain`)
-1. Abre `menu.log` junto a la DLL. No comprueba cómo se inició el juego.
-2. Espera hasta 60 s a `client.dll`, `engine.dll`, `vstdlib.dll`.
-3. Interfaces vía `CreateInterface`: `VClient016`, `VClientEntityList003`, `VEngineClient013`, `VEngineCvar007`. Si falta una, aborta (2).
-4. Resolver por firma de **FrameStageNotify** (slot 34), **CreateMove** (slot 20) y **ConCommand ctor**; verifica que estén en el vtable de `CHLClient`.
-5. Registra el ConCommand `l4d2menu [unload]` (usando el ctor del juego y restaurando la cabeza de lista `g_pConCommandBaseList`, RVA cliente `0x888928`).
-6. Hook de vtable del dispositivo D3D9 real (global en `shaderapidx9.dll` RVA `0xD3EE8`): `Present` (slot 17) y `Reset` (slot 16) + `SwapChain::Present`.
-7. Hooks IAT de `SetCursorPos/ClipCursor/SetCursor` en módulos de "left 4 dead 2" (para soltar el ratón con el menú abierto).
-8. `BridgeStart()` (servidor TCP) y `SpeedStart()`.
+### 6.1 Startup (`Init`, thread created from `DllMain`)
+1. Opens `menu.log` next to the DLL. It does not check how the game was started.
+2. Waits up to 60 s for `client.dll`, `engine.dll`, `vstdlib.dll`.
+3. Interfaces via `CreateInterface`: `VClient016`, `VClientEntityList003`, `VEngineClient013`, `VEngineCvar007`. If one is missing, it aborts (2).
+4. Resolver by signature for **FrameStageNotify** (slot 34), **CreateMove** (slot 20) and the **ConCommand ctor**; checks that they are in the `CHLClient` vtable.
+5. Registers the ConCommand `l4d2menu [unload]` (using the game's ctor and restoring the list head `g_pConCommandBaseList`, client RVA `0x888928`).
+6. Vtable hook of the real D3D9 device (global in `shaderapidx9.dll` RVA `0xD3EE8`): `Present` (slot 17) and `Reset` (slot 16) + `SwapChain::Present`.
+7. IAT hooks of `SetCursorPos/ClipCursor/SetCursor` in "left 4 dead 2" modules (to release the mouse while the menu is open).
+8. `BridgeStart()` (TCP server) and `SpeedStart()`.
 
-Códigos de aborto: 2 módulos/imagen/interfaz, 3 resolver/ConCommand, 5 D3D9.
+Abort codes: 2 modules/image/interface, 3 resolver/ConCommand, 5 D3D9.
 
-### 6.2 Modelo de hilos (regla de oro)
-- **Todo el Lua corre en el hilo de juego** (`CHLClient::FrameStageNotify` stage 5), igual que callbacks de ConCommand y CreateMove.
-- El hilo TCP solo parsea y encola (`g_in`) / vacía la salida (`g_out`).
-- El hilo de render (Present) solo toca estructuras POD: colas `g_uiQ`/`g_drawQ` ya *committeadas* (`CommitUiFrame`/`CommitDrawFrame` tras el evento `frame`) — evita el crash "Missing End()!" de ImGui (ver `docs/L4D2-references.md`).
-- `LuaTick` por frame: reset pendiente → hasta 8 jobs → evento `map` al entrar en partida → evento `frame` → commit UI/draw → cada 30 frames `state`.
+### 6.2 Thread model (golden rule)
+- **All Lua runs on the game thread** (`CHLClient::FrameStageNotify` stage 5), the same as ConCommand and CreateMove callbacks.
+- The TCP thread only parses and enqueues (`g_in`) / drains the output (`g_out`).
+- The render thread (Present) only touches POD structures: the `g_uiQ`/`g_drawQ` queues, already *committed* (`CommitUiFrame`/`CommitDrawFrame` after the `frame` event) — this avoids ImGui's "Missing End()!" crash (see `docs/L4D2-references.md`).
+- `LuaTick` per frame: pending reset → up to 8 jobs → `map` event on entering a game → `frame` event → commit UI/draw → every 30 frames `state`.
 
-### 6.3 Sandbox Lua 5.4
-Librerías: base, coroutine, table, string, math, utf8. **Sin** io/os/package/debug; `dofile/loadfile/require = nil`. Memoria máx. **64 MB**; presupuesto de instrucciones: **50 000 000** por `run`, **3 000 000** por callback (gancho cada 1000). Un callback que falla se **elimina**. Chunk name `=volt`, modo texto.
+### 6.3 Lua 5.4 sandbox
+Libraries: base, coroutine, table, string, math, utf8. **No** io/os/package/debug; `dofile/loadfile/require = nil`. Max memory **64 MB**; instruction budget: **50,000,000** per `run`, **3,000,000** per callback (hook every 1000). A callback that fails is **removed**. Chunk name `=volt`, text mode.
 
-### 6.4 Eventos y globales
+### 6.4 Events and globals
 `print`, `warn`, `on("frame"|"map", fn) -> id`, `off(id)`.
 
-### 6.5 API Lua por ámbito
+### 6.5 Lua API by scope
 
-**CLIENT** (`client.dll`/`engine.dll`; funciona contra cualquier servidor, el servidor remoto puede ignorarlo)
+**CLIENT** (`client.dll`/`engine.dll`; works against any server, the remote server may ignore it)
 
-| Tabla | Funciones | Implementación |
+| Table | Functions | Implementation |
 |---|---|---|
-| `game` | `ingame, local_index, max_clients, frame` | vtable `VEngineClient013`: slot 26 `IsInGame`, 12 `GetLocalPlayer`, 21 `GetMaxClients` |
-| `ent` | `valid, health, team, alive, origin, class, flags, zombie_class, active_weapon, velocity` | Lectura SEH-segura de la entidad: tabla de entidades `client+0x74A574 (+0x28 + idx*8) − 8`; offsets `m_iHealth 0xEC`, `m_iTeamNum 0xE4`, `m_fFlags 0xF0`, `m_vecOrigin 0x124`, `m_lifeState 0x147`, `m_zombieClass 0x1C90`, arma activa `0x1084` (EHANDLE &0xFFF); `class` vía ClientClass (`vtable[1]`) |
-| `view` | `angles, w2s, screen, punch, set_punch, set_angles` | `GetViewAngles` slot 19, `SetViewAngles` slot 20; matriz de vista `engine+0x601F9C`; punch por netvar `m_vecPunchAngle` (límite ±90) |
-| `weapon` | `spread, set_spread` | float en `weapon+0xD0C` (0..90, solo copia cliente) |
-| `cvar` | `get, set` | `VEngineCvar007` slot 10 `FindCommandBase`; layout verificado por objeto (`+0xC` nombre, `+0x1C` parent, `+0x2C` float, `+0x30` int) |
-| `cmd` | `server(text)` | `IVEngineClient::ServerCmd` slot 6; 1..200 chars, sin `;`/saltos/control |
-| `netvar` | `offset(class, prop)` | Recorre RecvTables (`CHLClient` vtable slot 7 = GetAllClasses), profundidad ≤8, caché |
-| `speed` | `set(0.1..5), get` | Parchea vtables: cliente `C_TerrorPlayer::GetPlayerMaxSpeed` (RVA `0x26ADD0`, firma `55 8B EC 83 EC 10 56 8B F1 8B 06 8B 90 C0`) y, si hay `server.dll`, `CTerrorPlayer::UpdateMaxSpeed` (RVA `0x30CE40`, campo `m_flMaxspeed @ +0x1FFC`) |
-| `input` | `key_down, key_pressed` | `GetAsyncKeyState`, sin tocar memoria del juego |
-| `ui` | `clear, begin, finish, text, separator, same_line, button, checkbox, slider_float, slider_int` | ImGui con 1 frame de latencia |
-| `draw` | `clear, box, box_filled, line, circle, text` | Overlay ESP por cola |
+| `game` | `ingame, local_index, max_clients, frame` | `VEngineClient013` vtable: slot 26 `IsInGame`, 12 `GetLocalPlayer`, 21 `GetMaxClients` |
+| `ent` | `valid, health, team, alive, origin, class, flags, zombie_class, active_weapon, velocity` | SEH-safe entity read: entity table `client+0x74A574 (+0x28 + idx*8) − 8`; offsets `m_iHealth 0xEC`, `m_iTeamNum 0xE4`, `m_fFlags 0xF0`, `m_vecOrigin 0x124`, `m_lifeState 0x147`, `m_zombieClass 0x1C90`, active weapon `0x1084` (EHANDLE &0xFFF); `class` via ClientClass (`vtable[1]`) |
+| `view` | `angles, w2s, screen, punch, set_punch, set_angles` | `GetViewAngles` slot 19, `SetViewAngles` slot 20; view matrix `engine+0x601F9C`; punch through the `m_vecPunchAngle` netvar (limit ±90) |
+| `weapon` | `spread, set_spread` | float at `weapon+0xD0C` (0..90, client copy only) |
+| `cvar` | `get, set` | `VEngineCvar007` slot 10 `FindCommandBase`; layout verified per object (`+0xC` name, `+0x1C` parent, `+0x2C` float, `+0x30` int) |
+| `cmd` | `server(text)` | `IVEngineClient::ServerCmd` slot 6; 1..200 chars, no `;`/line breaks/control characters |
+| `netvar` | `offset(class, prop)` | Walks the RecvTables (`CHLClient` vtable slot 7 = GetAllClasses), depth ≤8, cached |
+| `speed` | `set(0.1..5), get` | Patches vtables: client `C_TerrorPlayer::GetPlayerMaxSpeed` (RVA `0x26ADD0`, signature `55 8B EC 83 EC 10 56 8B F1 8B 06 8B 90 C0`) and, if `server.dll` exists, `CTerrorPlayer::UpdateMaxSpeed` (RVA `0x30CE40`, field `m_flMaxspeed @ +0x1FFC`) |
+| `input` | `key_down, key_pressed` | `GetAsyncKeyState`, without touching game memory |
+| `ui` | `clear, begin, finish, text, separator, same_line, button, checkbox, slider_float, slider_int` | ImGui with 1 frame of latency |
+| `draw` | `clear, box, box_filled, line, circle, text` | Queue-based ESP overlay |
 
-**SERVER / host-only** (`server.dll`, solo si eres el listen server; build gate `SizeOfImage 0x982000`, `TimeDateStamp 0x6AFCCCA0`)
+**SERVER / host-only** (`server.dll`, only if you are the listen server; build gate `SizeOfImage 0x982000`, `TimeDateStamp 0x6AFCCCA0`)
 
-| Función | Nativa del juego | RVA (server.dll) |
+| Function | Game native | RVA (server.dll) |
 |---|---|---|
-| `sv.ready` | resuelve base + verifica build | — |
+| `sv.ready` | resolves the base + checks the build | — |
 | `sv.set_health` (0..8000) | `CBaseEntity::SetHealth` thiscall | `0x5AB60` |
 | `sv.teleport` | `CBaseEntity::SetOrigin` thiscall(Vector*) | `0x521B0` |
 | `sv.set_velocity` (±8000) | `CBaseEntity::SetAbsVelocity` | `0x5E570` |
 | `sv.kill` | `CBaseEntity::Kill` | `0x5A170` |
-| `sv.get_prop_int / set_prop_int` | `CNetPropManager::Get/SetPropInt` stdcall(ent, name[,val]); `-1` = "no encontrado" | `0x12A380 / 0x12A3A0` |
-| (interno) búsqueda de entidad | `CGlobalEntityList::NextEnt` + `CBaseEntity::entindex`; `gEntList` | `0xB4340`, `0x253A0`, `0x7E0760` |
+| `sv.get_prop_int / set_prop_int` | `CNetPropManager::Get/SetPropInt` stdcall(ent, name[,val]); `-1` = "not found" | `0x12A380 / 0x12A3A0` |
+| (internal) entity lookup | `CGlobalEntityList::NextEnt` + `CBaseEntity::entindex`; `gEntList` | `0xB4340`, `0x253A0`, `0x7E0760` |
 
-### 6.6 Descarga (`unload`)
-Origen: botón Unload, mensaje `unload` o `l4d2menu unload`. En el hilo de juego (stage 5): cierra menú, `LuaClose`, `SpeedRestore`, restaura slots FSN/CreateMove, desregistra el ConCommand → `g_gameDown`. El render desinstala hooks D3D9, destruye ImGui, restaura WndProc → `g_renderDown`. `UnloadThread` quita hooks IAT, para el puente (borra `session.json`), espera operaciones en vuelo y hace `FreeLibraryAndExitThread`. Con "quit game", Volt además hace `taskkill /F` al PID.
+### 6.6 Unload (`unload`)
+Source: the Unload button, the `unload` message or `l4d2menu unload`. On the game thread (stage 5): closes the menu, `LuaClose`, `SpeedRestore`, restores the FSN/CreateMove slots, unregisters the ConCommand → `g_gameDown`. The render thread uninstalls the D3D9 hooks, destroys ImGui, restores WndProc → `g_renderDown`. `UnloadThread` removes the IAT hooks, stops the bridge (deletes `session.json`), waits for in-flight operations and calls `FreeLibraryAndExitThread`. With "quit game", Volt also runs `taskkill /F` on the PID.
 
-### 6.7 Menú de depuración (ImGui)
-`Insert` abre/cierra "L4D2Lua test bench": pestañas Status, Game, Threads, Levels, Log; botones "Run resolver checks" y "Run game checks". Libera el ratón escribiendo `cl_mouseenable` (solo con layout verificado).
+### 6.7 Debug menu (ImGui)
+`Insert` opens/closes the "L4D2Lua test bench": tabs Status, Game, Threads, Levels, Log; buttons "Run resolver checks" and "Run game checks". It releases the mouse by writing `cl_mouseenable` (only with a verified layout).
 
 ### 6.8 `injector.exe`
-`injector <pid> <dll> --confirm-insecure` (argumento obligatorio; ya no comprueba cómo se inició el juego). Comprueba existencia de la DLL, abre el proceso, exige proceso **32-bit (WOW64)**, `VirtualAllocEx`+`WriteProcessMemory` de la ruta, `CreateRemoteThread(LoadLibraryW)`, espera 15 s y devuelve el HMODULE (0 = fallo → exit 1).
+`injector <pid> <dll> --confirm-insecure` (required argument; it no longer checks how the game was started). Checks that the DLL exists, opens the process, requires a **32-bit (WOW64)** process, `VirtualAllocEx`+`WriteProcessMemory` of the path, `CreateRemoteThread(LoadLibraryW)`, waits 15 s and returns the HMODULE (0 = failure → exit 1).
 
-## 7. Verificación con IDA (binarios del juego)
+## 7. Verification with IDA (game binaries)
 
 `client.dll` (imagebase `0x10000000`):
 
-| Elemento | RVA | Resultado |
+| Item | RVA | Result |
 |---|---|---|
-| `CHLClient::CreateMove` | `0xA8B30` | ✔ Firma `55 8B EC 51 56 6A 00 6A 01 8D 4D FF E8…` coincide |
-| `CHLClient::FrameStageNotify` | `0xB1C70` | ✔ Firma `55 8B EC 83 EC 18 8B 0D…` coincide |
-| `ConCommand_ctor` | `0x3D3830` | ✔ Firma coincide |
-| `C_TerrorPlayer::GetPlayerMaxSpeed` | `0x26ADD0` | ✔ Firma `55 8B EC 83 EC 10 56 8B F1 8B 06 8B 90 C0` coincide (`sub_1026ADD0`) |
-| `g_pConCommandBaseList` | `0x888928` | ✔ Nombrado en IDA |
-| Tabla de entidades | `0x74A574` | `unk_1074A574` (zona .bss, no cargada en el archivo — normal) |
+| `CHLClient::CreateMove` | `0xA8B30` | ✔ Signature `55 8B EC 51 56 6A 00 6A 01 8D 4D FF E8…` matches |
+| `CHLClient::FrameStageNotify` | `0xB1C70` | ✔ Signature `55 8B EC 83 EC 18 8B 0D…` matches |
+| `ConCommand_ctor` | `0x3D3830` | ✔ Signature matches |
+| `C_TerrorPlayer::GetPlayerMaxSpeed` | `0x26ADD0` | ✔ Signature `55 8B EC 83 EC 10 56 8B F1 8B 06 8B 90 C0` matches (`sub_1026ADD0`) |
+| `g_pConCommandBaseList` | `0x888928` | ✔ Named in IDA |
+| Entity table | `0x74A574` | `unk_1074A574` (.bss area, not loaded from the file — normal) |
 
-`engine.dll` — vtable `CEngineClient` en RVA `0x359DEC`:
+`engine.dll` — `CEngineClient` vtable at RVA `0x359DEC`:
 
-| Slot | Función | RVA | Uso en el host |
+| Slot | Function | RVA | Use in the host |
 |---|---|---|---|
 | 6 | `ServerCmd` | `0x5CE40` | `cmd.server` ✔ |
 | 12 | `GetLocalPlayer` | `0x5D030` | `game.local_index` ✔ |
@@ -202,70 +202,70 @@ Origen: botón Unload, mensaje `unload` o `l4d2menu unload`. En el hilo de juego
 | 20 | `SetViewAngles` | `0x5D160` | `view.set_angles` ✔ |
 | 21 | `GetMaxClients` | `0x5D290` | `game.max_clients` ✔ |
 | 26 | `IsInGame` | `0x5F1A0` | `game.ingame` ✔ |
-| 27 | `IsConnected` | `0x5F1B0` | snapshot "Connected" ✔ |
+| 27 | `IsConnected` | `0x5F1B0` | "Connected" snapshot ✔ |
 
-Matriz de vista `engine+0x601F9C`: sin nombre en IDA y fuera de la imagen cargada (.bss), solo verificable en vivo.
-`server.dll`: la base IDA no estaba disponible en esta sesión; las direcciones de §6.5 provienen del análisis previo documentado en `docs/L4D2-references.md` (tablas VScript), **no re-verificadas aquí**.
+View matrix `engine+0x601F9C`: unnamed in IDA and outside the loaded image (.bss), can only be verified live.
+`server.dll`: the IDA database was not available in this session; the addresses in §6.5 come from the earlier analysis documented in `docs/L4D2-references.md` (VScript tables), **not re-verified here**.
 
-## 8. Pasos y límites de verificación (honestidad)
-- REA: solo herramientas estáticas de PE (imports/exports/identidad). Su proveedor de decompilación (Ghidra/IDA) **no está configurado** en REA, así que no hubo decompilación vía REA; se hizo vía `ida-mcp`. `volt.exe` y `menu.dll` se abrieron en REA pero no se analizaron más allá de imports/exports.
-- Nada de esto se ha ejecutado contra un juego en vivo en esta sesión (igual que el resto de `docs/L4D2-references.md`).
-- Si la build del juego cambia (`client 0x963000/0x6AFCCCAB`, `engine 0x73F000/0x6AFCB59C`, `server 0x982000/0x6AFCCCA0`), el host deshabilita las partes dependientes en vez de arriesgar.
+## 8. Verification steps and limits (honesty)
+- REA: only static PE tools (imports/exports/identity). Its decompilation provider (Ghidra/IDA) **is not configured** in REA, so there was no decompilation through REA; it was done through `ida-mcp`. `volt.exe` and `menu.dll` were opened in REA but not analysed beyond imports/exports.
+- None of this has been run against a live game in this session (same as the rest of `docs/L4D2-references.md`).
+- If the game build changes (`client 0x963000/0x6AFCCCAB`, `engine 0x73F000/0x6AFCB59C`, `server 0x982000/0x6AFCCCA0`), the host disables the dependent parts instead of taking the risk.
 
-## 8b. Superficie completa del lado servidor (IDA, `server.dll`)
-Ver [`L4D2-server-vscript-surface.md`](L4D2-server-vscript-surface.md): **373 funciones** nativas de 22 clases (CBaseEntity 54, CBaseAnimating 24, CNetPropManager 23, CDirector 56, TerrorNavArea 68, CTerrorPlayer 50, CTerrorWeapon 10, CNavMesh 20, CNavLadder 15, CEntities 11, etc.) con su RVA real. Verificado en IDA: todas las direcciones usadas por `sv.*` (`0x5AB60, 0x521B0, 0x5E570, 0x5A170, 0x253A0, 0xB4340, 0x12A380, 0x12A3A0, 0x30CE40`) son inicios de función válidos; `gEntList` = `0x7E0760`.
-`client.dll` no tiene tabla VScript (solo hay RTTI), así que el lado cliente se alcanza por interfaces versionadas (`VClient016`, `VEngineClient013`, `VEngineCvar007`), netvars (RecvTables) y las firmas de §7.
+## 8b. Full server-side surface (IDA, `server.dll`)
+See [`L4D2-server-vscript-surface.md`](L4D2-server-vscript-surface.md): **373 native functions** in 22 classes (CBaseEntity 54, CBaseAnimating 24, CNetPropManager 23, CDirector 56, TerrorNavArea 68, CTerrorPlayer 50, CTerrorWeapon 10, CNavMesh 20, CNavLadder 15, CEntities 11, etc.) with their real RVAs. Checked in IDA: every address used by `sv.*` (`0x5AB60, 0x521B0, 0x5E570, 0x5A170, 0x253A0, 0xB4340, 0x12A380, 0x12A3A0, 0x30CE40`) is a valid function start; `gEntList` = `0x7E0760`.
+`client.dll` has no VScript table (only RTTI), so the client side is reached through versioned interfaces (`VClient016`, `VEngineClient013`, `VEngineCvar007`), netvars (RecvTables) and the signatures in §7.
 
-## 8c. Bindings generados `sv.<Clase>.<Función>` (2026-12-28)
-Archivos: `L4D2Lua/menu/svall.inc` (runtime, a mano), `L4D2Lua/menu/svall_table.inc` (**generado** desde IDA: RVA, convención, tipos, tipo de instancia), `src/luadoc_sv.ts` (documentación generada para la pestaña Lua API). Generador: `gen_sv.py` (scratchpad de la sesión; datos fuente = pseudocódigo Hex-Rays de las 22 funciones de registro + cabecera de cada nativa).
+## 8c. Generated `sv.<Class>.<Function>` bindings (2026-12-28)
+Files: `L4D2Lua/menu/svall.inc` (runtime, hand-written), `L4D2Lua/menu/svall_table.inc` (**generated** from IDA: RVA, convention, types, instance type), `src/luadoc_sv.ts` (generated documentation for the Lua API tab). Generator: `gen_sv.py` (session scratchpad; source data = Hex-Rays pseudocode of the 22 registration functions + the header of each native).
 
-- **373 nativas** descritas y **las 373 invocables** (las 37 que primero quedaron como UNSUPPORTED se resolvieron en IDA, ver abajo). Ninguna probada en vivo.
-- **Cómo se resolvieron las 37** (lectura de `retn N`, desensamblado y firma del script): 
-  - getters de vector con `retn 0` (`GetOrigin, GetForwardVector, GetVelocity, GetLocal*, GetBaseVelocity, GetAngles, GetLocalAngularVelocity`, `TerrorNavArea.GetCenter`, `CNetPropManager.GetPropVector/GetPropVectorArray`) devuelven un **puntero a un vector interno** (flag 16: se copian 3 floats desde `eax`);
-  - thunks virtuales `jmp [eax+X]` (`SetModel, DebugDrawFilled, EyePosition, EyeAngles, HasEverBeenInjured, __KeyValueFrom*`) → vale la firma del script; los de retorno vector usan buffer de salida oculto (flag 8);
-  - `TakeDamageEx` (`retn 0x2C` = 11 dwords) → vectores **por valor**; `SetLocalOrigin/Angles` y `FindRandomSpot/TryGetPathableLocationWithin` eran falsos "userpurge" de IDA (los registros `edi/ebx/esi` no son entradas reales: todas se invocan desde una plantilla estándar);
-  - `GetHealth` y `TerrorNavArea.GetID` apuntan a funciones ICF-plegadas que IDA muestra como `Concurrency::…` (RVA `0x49F20` y `0x2E2470`);
-  - `GetContext` (retorno variant, 16 B con tipo `int16` en +8) y `Convars.SetValue` (variant por valor, 4 dwords) soportados con empaquetado `ScriptVariant_t` (número int/float, booleano, string); `GetEntityHandle` devuelve el handle por buffer de salida; `GetReplaceParm` tenía su firma inline (1 int).
-  - Menos seguros: `GetOutputTable` (IDA lo marca con `ebx/esi` como entradas) y los variant (tipos 30/33): interpretación por inferencia.
-- **Instancias**: entidades → `self` = índice de entidad (o puntero crudo); `CDirector` = puntero global `server+0x83B1B8`; `CNavMesh` = `server+0x875590`; `CEntities/Convars/CScriptEntityOutputs/CScriptResponseCriteria/CNetPropManager` = objetos estáticos (`+0x8305E9/EB/EA, +0x8345F0, +0x7A1014`); `TerrorNavArea/CNavLadder/Decider/AI_Response` = puntero devuelto por otra llamada.
-- **Tipos**: int, bool, float, string, vector/qangle (3 números), `handle` (índice <4096, puntero crudo o nil; retorna puntero como entero → `sv.index(ptr)`). Auxiliares: `sv.index`, `sv.ptr`, `sv.list`.
-- **Mecanismo**: trampolín `__asm` que apila los argumentos y llama con ECX=this; soporta thiscall/stdcall/cdecl, retorno `float` (st0) y SEH. **Probado fuera del juego** con funciones locales de cada convención (thiscall, stdcall, cdecl, retorno float, recuperación tras excepción) y 1000 llamadas con argumentos de más y de menos sin corromper la pila (el trampolín guarda y restaura `esp`). Compila limpio (`BUILD OK`, `menu.dll` 1 108 992 B).
-- **Sin probar en vivo**: son llamadas nativas crudas; un tipo de argumento incorrecto puede corromper el juego. Prueba primero con funciones inocuas (`sv.CBaseEntity.GetClassname(i)`, `sv.CDirector.IsTankInPlay()`).
+- **373 natives** described and **all 373 callable** (the 37 that were first left as UNSUPPORTED were resolved in IDA, see below). None tested live.
+- **How the 37 were resolved** (reading `retn N`, disassembly and the script signature):
+  - vector getters with `retn 0` (`GetOrigin, GetForwardVector, GetVelocity, GetLocal*, GetBaseVelocity, GetAngles, GetLocalAngularVelocity`, `TerrorNavArea.GetCenter`, `CNetPropManager.GetPropVector/GetPropVectorArray`) return a **pointer to an internal vector** (flag 16: 3 floats are copied from `eax`);
+  - virtual thunks `jmp [eax+X]` (`SetModel, DebugDrawFilled, EyePosition, EyeAngles, HasEverBeenInjured, __KeyValueFrom*`) → the script signature is valid; those returning a vector use a hidden output buffer (flag 8);
+  - `TakeDamageEx` (`retn 0x2C` = 11 dwords) → vectors **by value**; `SetLocalOrigin/Angles` and `FindRandomSpot/TryGetPathableLocationWithin` were false "userpurge" calls from IDA (the `edi/ebx/esi` registers are not real inputs: all of them are called from a standard template);
+  - `GetHealth` and `TerrorNavArea.GetID` point to ICF-folded functions that IDA shows as `Concurrency::…` (RVA `0x49F20` and `0x2E2470`);
+  - `GetContext` (variant return, 16 B with an `int16` type at +8) and `Convars.SetValue` (variant by value, 4 dwords) supported with `ScriptVariant_t` packing (int/float number, boolean, string); `GetEntityHandle` returns the handle through an output buffer; `GetReplaceParm` had its signature inline (1 int).
+  - Less certain: `GetOutputTable` (IDA marks it with `ebx/esi` as inputs) and the variants (types 30/33): interpretation by inference.
+- **Instances**: entities → `self` = entity index (or raw pointer); `CDirector` = global pointer `server+0x83B1B8`; `CNavMesh` = `server+0x875590`; `CEntities/Convars/CScriptEntityOutputs/CScriptResponseCriteria/CNetPropManager` = static objects (`+0x8305E9/EB/EA, +0x8345F0, +0x7A1014`); `TerrorNavArea/CNavLadder/Decider/AI_Response` = pointer returned by another call.
+- **Types**: int, bool, float, string, vector/qangle (3 numbers), `handle` (index <4096, raw pointer or nil; returns a pointer as an integer → `sv.index(ptr)`). Helpers: `sv.index`, `sv.ptr`, `sv.list`.
+- **Mechanism**: an `__asm` trampoline that pushes the arguments and calls with ECX=this; supports thiscall/stdcall/cdecl, `float` return (st0) and SEH. **Tested outside the game** with local functions of each convention (thiscall, stdcall, cdecl, float return, recovery after an exception) and 1000 calls with too many and too few arguments without corrupting the stack (the trampoline saves and restores `esp`). Compiles cleanly (`BUILD OK`, `menu.dll` 1,108,992 B).
+- **Not tested live**: these are raw native calls; a wrong argument type can corrupt the game. Try harmless functions first (`sv.CBaseEntity.GetClassname(i)`, `sv.CDirector.IsTankInPlay()`).
 
-## 8d. Expansión del lado cliente (2026-12-28)
-- **Host** (`L4D2Lua/menu/clientall.inc`, incluido desde `luahost.inc`): `engine.{time,player_info,player_for_userid,level,level_short,key_for}` (slots 14, 8, 9, 52, 53, 22 de `VEngineClient013`), `cmd.client` (slot 7 `ClientCmd`), `netvar.{classes,props,dump}` (recorre `GetAllClasses` y los RecvTable: todas las clases y propiedades de la build en ejecución), `ent.get/ent.set` (cualquier propiedad de red por nombre; solo copia local del cliente) y `cvar.info/get_string` (ayuda, flags, valor por defecto y cadena del ConVar vivo).
-- **Slots verificados en IDA** (`engine.dll`, vtable `CEngineClient` @ `0x359DEC`, 180 slots): el orden coincide con `IVEngineClient013` del SDK 2013 (6 ServerCmd, 7 ClientCmd, 8 GetPlayerInfo [struct de 144 B: nombre@+8, userID@+40, friendsName@+84], 9 GetPlayerForUserID, 14 Time → `Plat_FloatTime`, 52/53 nombre de nivel). Del 28 al 69 el orden del SDK coincide con la forma de cada prototipo (nº de argumentos, tipos, retorno) y varias funciones lo confirman con cadenas propias (`HideLoadingPlaque` @29, `Sound_ExtraUpdate` @35, nombres de nivel @52/53, `RegisterDemoCustomData`/`RecordDemoCustomData` @137/138). Desde el 70 la build de L4D2 se desvía del SDK y los prototipos ya no cuadran, así que solo se nombra lo que tiene evidencia propia. La UI marca cada nombre con su nivel de confianza: IDA, string, shape (SDK + forma del prototipo), SDK (solo orden), wired (usado por Lua). Quedan **31 slots sin nombre** (nivel 0: 70, 71, 76, 99–101, 110, 111, 124, 125, 135, 136, 139–146, 166–172, 176–179); los que son reenvíos simples muestran su cuerpo como pista (`body: …`). Nombrados por el cuerpo de la función: bloque de demo 79–86 (cuatro llamadas a un objeto global `demoplayer` y dos a `demorecorder`), `CheckPoint` @77 y `DrawPortals` @78 (cadenas), `GetTimescale` @88 y `SetOcclusionParameters` @93; pares get/set sobre un mismo global (113/114, 115/116, 153/154) y `nullsub` @120. Tras ellos, los huecos del orden del SDK se rellenaron con evidencia estructural: clases por RTTI (`CSplitScreen` @126–134, `CEngineBugReporter` @157/158, `CXboxSystem` @122/123, `CColorCorrectionTools` @101), el módulo del mezclador (@147–149), cadenas de `Cbuf_AddText` (@103, @107), el trío `SaveAllocMemory`/`SaveFreeMemory`/`GetNetChannelInfo` (@72–74), `DebugDrawPhysCollide` (@75, wireframe), `SolidMoved`/`TriggerMoved`/`ComputeLeavesConnected` (@161–163, por forma y por el `memset` + 'Cannot load corrupted map'). En esta build de L4D2 el slot 91 es `IsLevelMainMenuBackground` (no existe `IsReplay`), así que el bloque 91–98 sigue el SDK sin ese método.
-- **Catálogo de consola** (`src/cvars_data.ts`, generado): se leyeron en IDA las llamadas a los constructores de `ConVar` y `ConCommand` en `client.dll` (1 660), `engine.dll` (1 068) y `server.dll` (2 297); tras unir duplicados quedan **4 528** entradas únicas (3 549 variables, 979 comandos) con valor por defecto, flags FCVAR, ayuda y módulo de origen. Algunas ayudas faltan cuando el constructor usado no recibe texto de ayuda.
-- **UI de Volt**: pestaña **Console** (`src/cvars.ts`: búsqueda, filtros por tipo/módulo/cheat, clic para copiar la llamada Lua) y la pestaña **Lua API** ampliada (`src/luadoc_cl.ts`: grupos nuevos de cliente, tabla de los 180 slots del motor, `sv.*` con tarjetas). Se corrigió la entrada obsoleta `view.get_angles_raw` (ya no existe en el host).
-- **No probado en vivo**: ni los nuevos bindings ni los offsets de `ConVar` usados por `cvar.info` (`help@+0x10, flags@+0x14, default@+0x20, string@+0x24`, de la disposición estándar del SDK 2013).
+## 8d. Client-side expansion (2026-12-28)
+- **Host** (`L4D2Lua/menu/clientall.inc`, included from `luahost.inc`): `engine.{time,player_info,player_for_userid,level,level_short,key_for}` (slots 14, 8, 9, 52, 53, 22 of `VEngineClient013`), `cmd.client` (slot 7 `ClientCmd`), `netvar.{classes,props,dump}` (walks `GetAllClasses` and the RecvTables: every class and property of the running build), `ent.get/ent.set` (any networked property by name; local client copy only) and `cvar.info/get_string` (help, flags, default value and string of the live ConVar).
+- **Slots verified in IDA** (`engine.dll`, `CEngineClient` vtable @ `0x359DEC`, 180 slots): the order matches the 2013 SDK's `IVEngineClient013` (6 ServerCmd, 7 ClientCmd, 8 GetPlayerInfo [144 B struct: name@+8, userID@+40, friendsName@+84], 9 GetPlayerForUserID, 14 Time → `Plat_FloatTime`, 52/53 level name). From 28 to 69 the SDK order matches the shape of each prototype (argument count, types, return) and several functions confirm it with their own strings (`HideLoadingPlaque` @29, `Sound_ExtraUpdate` @35, level names @52/53, `RegisterDemoCustomData`/`RecordDemoCustomData` @137/138). From 70 on, the L4D2 build deviates from the SDK and the prototypes no longer fit, so only what has its own evidence is named. The UI marks each name with its confidence level: IDA, string, shape (SDK + prototype shape), SDK (order only), wired (used by Lua). **31 slots remain unnamed** (level 0: 70, 71, 76, 99–101, 110, 111, 124, 125, 135, 136, 139–146, 166–172, 176–179); the ones that are simple forwarders show their body as a hint (`body: …`). Named from the function body: demo block 79–86 (four calls to a global `demoplayer` object and two to `demorecorder`), `CheckPoint` @77 and `DrawPortals` @78 (strings), `GetTimescale` @88 and `SetOcclusionParameters` @93; get/set pairs on the same global (113/114, 115/116, 153/154) and `nullsub` @120. After those, the gaps in the SDK order were filled with structural evidence: classes by RTTI (`CSplitScreen` @126–134, `CEngineBugReporter` @157/158, `CXboxSystem` @122/123, `CColorCorrectionTools` @101), the mixer module (@147–149), `Cbuf_AddText` strings (@103, @107), the trio `SaveAllocMemory`/`SaveFreeMemory`/`GetNetChannelInfo` (@72–74), `DebugDrawPhysCollide` (@75, wireframe), `SolidMoved`/`TriggerMoved`/`ComputeLeavesConnected` (@161–163, by shape and by the `memset` + 'Cannot load corrupted map'). In this L4D2 build slot 91 is `IsLevelMainMenuBackground` (there is no `IsReplay`), so the 91–98 block follows the SDK without that method.
+- **Console catalog** (`src/cvars_data.ts`, generated): the calls to the `ConVar` and `ConCommand` constructors were read in IDA in `client.dll` (1,660), `engine.dll` (1,068) and `server.dll` (2,297); after merging duplicates **4,528** unique entries remain (3,549 variables, 979 commands) with default value, FCVAR flags, help text and source module. Some help texts are missing when the constructor used does not take a help string.
+- **Volt UI**: **Console** tab (`src/cvars.ts`: search, filters by type/module/cheat, click to copy the Lua call) and the expanded **Lua API** tab (`src/luadoc_cl.ts`: new client groups, table of the 180 engine slots, `sv.*` with cards). The obsolete entry `view.get_angles_raw` was fixed (it no longer exists in the host).
+- **Not tested live**: neither the new bindings nor the `ConVar` offsets used by `cvar.info` (`help@+0x10, flags@+0x14, default@+0x20, string@+0x24`, from the standard 2013 SDK layout).
 
-- **Getters de estado del motor** (`clientall.inc`, `EngRegGetters`): `engine.is_paused`, `timescale`, `is_hltv`, `is_taking_screenshot`, `is_menu_background`, `is_edit_mode`, `is_low_violence`, `is_commentary`, `is_loading_image`, `map_load_failed`, `level_has_water`, `demo()` (tabla con estado y ticks de `CDemoPlayer`/`CDemoRecorder`) y `split_active/split_slot/split_slot_valid/split_player`. Todo lectura. Las llamadas pasan por `SvRawCall` (SEH y `esp` restaurado); los flotantes (`timescale`, `demo().timescale`) vuelven por `st0`. Verificado en IDA: `CDemoPlayer` lee `+0x5D0` (reproduciendo), `+0x578` (tick de inicio) y `fld [ecx+5D8h]` (escala); los booleanos devuelven en `AL`. No ejecutado en vivo.
+- **Engine state getters** (`clientall.inc`, `EngRegGetters`): `engine.is_paused`, `timescale`, `is_hltv`, `is_taking_screenshot`, `is_menu_background`, `is_edit_mode`, `is_low_violence`, `is_commentary`, `is_loading_image`, `map_load_failed`, `level_has_water`, `demo()` (table with the state and ticks of `CDemoPlayer`/`CDemoRecorder`) and `split_active/split_slot/split_slot_valid/split_player`. All read-only. The calls go through `SvRawCall` (SEH and `esp` restored); floats (`timescale`, `demo().timescale`) come back through `st0`. Checked in IDA: `CDemoPlayer` reads `+0x5D0` (playing), `+0x578` (start tick) and `fld [ecx+5D8h]` (scale); booleans are returned in `AL`. Not run live.
 
-## 8e. Resultados de la primera ejecución en vivo (2026-12-29, `self_test.lua`)
-60 PASS / 2 WARN / 3 FAIL de 65. **Confirmado en el juego**: `engine.level/level_short` (slots 52/53), `engine.player_info` (estructura de 144 B: nombre@+8, userID@+40), `engine.timescale/demo`, el recorrido de RecvTables (`netvar.classes` 287, `props CTerrorPlayer` 790, `m_iHealth`@0xEC), `ent.get` (con ancho en bytes), `cvar.info` (flags 532736 = 0x82100 y valores por defecto correctos: offsets +0x10/+0x14/+0x20/+0x24 verificados), `CDirector` (instancia en `server+0x83B1B8`) y las nativas `sv.*` con `this` = entidad (`GetHealth` coincide con el cliente, `GetMaxClip1` = 15 para la pistola).
-**Causa raíz de los fallos de `CNetPropManager`/`CEntities`**: los parámetros y retornos `handle` son *handles de instancia de script*, no punteros. El servidor convierte con `vm->vfn[26](vm, hscript, desc)` (`vm = *(server+0x834630)`) y crea el handle con `CBaseEntity::GetScriptInstance` (`this` = entidad, RVA `0x548A0`). `FindByClassname` sí funcionaba (devolvía un handle válido; el `sv.index(handle)` del test era el error). El host ahora convierte en ambos sentidos (`svall.inc`: `SvEntToHScript`, `SvHScriptToObj`) y `sv.get_prop_int/set_prop_int` se reescribieron con handles. `ent.velocity` ahora prueba también `m_vecVelocity[0..2]`.
-**Pendiente**: la posición y los ángulos del cliente (`ent.origin` +0x124, `view.angles`) salen 0,0,0 para el jugador local aunque el servidor da valores reales; `scripts/diag_client_state.lua` recoge los datos para resolverlo.
+## 8e. Results of the first live run (2026-12-29, `self_test.lua`)
+60 PASS / 2 WARN / 3 FAIL out of 65. **Confirmed in the game**: `engine.level/level_short` (slots 52/53), `engine.player_info` (144 B structure: name@+8, userID@+40), `engine.timescale/demo`, the RecvTable walk (`netvar.classes` 287, `props CTerrorPlayer` 790, `m_iHealth`@0xEC), `ent.get` (with width in bytes), `cvar.info` (flags 532736 = 0x82100 and correct default values: offsets +0x10/+0x14/+0x20/+0x24 verified), `CDirector` (instance at `server+0x83B1B8`) and the `sv.*` natives with `this` = entity (`GetHealth` matches the client, `GetMaxClip1` = 15 for the pistol).
+**Root cause of the `CNetPropManager`/`CEntities` failures**: the `handle` parameters and returns are *script instance handles*, not pointers. The server converts with `vm->vfn[26](vm, hscript, desc)` (`vm = *(server+0x834630)`) and creates the handle with `CBaseEntity::GetScriptInstance` (`this` = entity, RVA `0x548A0`). `FindByClassname` did work (it returned a valid handle; the test's `sv.index(handle)` was the mistake). The host now converts in both directions (`svall.inc`: `SvEntToHScript`, `SvHScriptToObj`) and `sv.get_prop_int/set_prop_int` were rewritten with handles. `ent.velocity` now also tries `m_vecVelocity[0..2]`.
+**Pending**: the client's position and angles (`ent.origin` +0x124, `view.angles`) come out as 0, 0, 0 for the local player even though the server gives real values; `scripts/diag_client_state.lua` collects the data to resolve it.
 
-**Segunda ejecución en vivo (00:18–00:20)**: la posición del cliente coincide con la del servidor (588.00, 5721.71, 2848.03) y con la de los bots, así que `0x124` es correcto y los ceros de la primera ejecución eran transitorios (el cliente aún no había recibido su estado; `self_test.lua` ahora espera ~90 fotogramas tras cargar el mapa). `view.angles` = (19.1, -86.6), con yaw idéntico al del servidor. El arma en mano da (0,0,0) en el cliente por estar acoplada al jugador (posición relativa). En L4D2 la posición viaja por celdas (`m_cellbits`=5, `m_cellX/Y/Z`) y por `cslocaldata/csnonlocaldata.m_vecOrigin`, todas sobre el mismo campo `+0x124`. `ent.get` ahora acepta rutas con punto (`localdata.m_vecVelocity[0]`, offsets +0x100/+0x104/+0x108) e infiere el ancho de las propiedades enteras por la distancia a la siguiente (p. ej. `m_nWaterLevel` +0x146 → 1 byte, antes leía basura).
+**Second live run (00:18–00:20)**: the client position matches the server's (588.00, 5721.71, 2848.03) and the bots', so `0x124` is correct and the zeros of the first run were transient (the client had not yet received its state; `self_test.lua` now waits ~90 frames after loading the map). `view.angles` = (19.1, -86.6), with a yaw identical to the server's. The weapon in hand gives (0, 0, 0) on the client because it is attached to the player (relative position). In L4D2 the position travels in cells (`m_cellbits`=5, `m_cellX/Y/Z`) and through `cslocaldata/csnonlocaldata.m_vecOrigin`, all on the same `+0x124` field. `ent.get` now accepts dotted paths (`localdata.m_vecVelocity[0]`, offsets +0x100/+0x104/+0x108) and infers the width of integer properties from the distance to the next one (e.g. `m_nWaterLevel` +0x146 → 1 byte, before it read garbage).
 
-**Tercera ejecución en vivo (00:29): 69 PASS / 0 WARN / 0 FAIL** (solo lectura, `WRITES=false`). Confirmado además: `sv.get_prop_int` (100) tras llamar a la nativa con `ecx` = objeto `CNetPropManager` (`server+0x7A1014`), como hace el motor; la matriz de vista y el tamaño de pantalla (`view.w2s` de un punto 300 u delante de la cámara cae en 0.500, 0.496 del centro, a 640x480); `ent.get` con ancho inferido y con ruta con punto. Sin verificar todavía: escrituras (`WRITES = true`), `ent.velocity` en movimiento (dio 0,0,0 con el jugador parado) y las nativas que cambian estado (`SetHealth`, `ForceNextStage`, etc.).
+**Third live run (00:29): 69 PASS / 0 WARN / 0 FAIL** (read-only, `WRITES=false`). Also confirmed: `sv.get_prop_int` (100) after calling the native with `ecx` = the `CNetPropManager` object (`server+0x7A1014`), as the engine does; the view matrix and the screen size (`view.w2s` of a point 300 u in front of the camera lands at 0.500, 0.496 from the centre, at 640x480); `ent.get` with inferred width and with a dotted path. Not yet verified: writes (`WRITES = true`), `ent.velocity` while moving (it gave 0, 0, 0 with the player standing still) and the natives that change state (`SetHealth`, `ForceNextStage`, etc.).
 
-## 8f. Volt: editor, biblioteca de scripts, consola y MCP (2026-12-29)
-- **Editor** (`public/editor.html` + `apiIndex()` en `luadoc.ts`): la página principal entrega al iframe `window.VOLT_API` (460 funciones documentadas) y Monaco ofrece autocompletado jerárquico (`sv.` → clases → funciones, con plantillas de parámetros), ayuda al pasar el ratón y ayuda de firma con el parámetro activo. Las 373 nativas del servidor llevan el texto de ayuda original de Valve cuando existe.
-- **Biblioteca de scripts** (`src-tauri/src/scripts.rs`, botón en la barra del editor): `list_scripts` / `read_script` leen solo nombres planos `.lua/.luau` dentro de `VOLT_SCRIPTS_DIR` → `<volt.exe>\scripts` → `F:\Projects\L4D2Lua\scripts` (sin separadores ni `..`, máx. 1 MB).
-- **Consola**: botones Copy (respeta el filtro) y filtro All / Warnings+ / Errors.
-- **Puente multicliente** (`luahost.inc`): hasta 8 clientes autenticados, cada uno con su cursor sobre la cola de mensajes; el `hello` solo va al cliente que se autentica. **Servidor MCP** (`L4D2Lua\mcp\volt_mcp.py`, 7 herramientas, ids de ejecución desde 1 000 000 000) para que Claude ejecute Lua y lea la salida; probado contra un host simulado (18 comprobaciones). Pendiente: validarlo en vivo con el host nuevo cargado.
+## 8f. Volt: editor, script library, console and MCP (2026-12-29)
+- **Editor** (`public/editor.html` + `apiIndex()` in `luadoc.ts`): the main page hands the iframe `window.VOLT_API` (460 documented functions) and Monaco offers hierarchical autocomplete (`sv.` → classes → functions, with parameter templates), hover help and signature help with the active parameter. The 373 server natives carry Valve's original help text when it exists.
+- **Script library** (`src-tauri/src/scripts.rs`, button in the editor bar): `list_scripts` / `read_script` read only flat `.lua/.luau` names inside `VOLT_SCRIPTS_DIR` → `<volt.exe>\scripts` → `F:\Projects\L4D2Lua\scripts` (no separators or `..`, max 1 MB).
+- **Console**: Copy buttons (respects the filter) and an All / Warnings+ / Errors filter.
+- **Multi-client bridge** (`luahost.inc`): up to 8 authenticated clients, each with its own cursor over the message queue; `hello` only goes to the client that authenticates. **MCP server** (`L4D2Lua\mcp\volt_mcp.py`, 7 tools, run ids starting at 1,000,000,000) so Claude can run Lua and read the output; tested against a simulated host (18 checks). Pending: validate it live with the new host loaded.
 
-**Verificado en vivo (2026-12-29, host `l4d2lua-host 2`)**: el puente multicliente acepta a Volt y a otro cliente a la vez (log: `client connected (2 total)`, y al desconectar uno `(1 left)`, Volt sigue conectado); una ejecución por el cliente MCP tarda ~0,1 s y `self_test.lua` da 69 PASS / 0 FAIL (73 con `WRITES = true`). Escrituras confirmadas: `sv.CBaseEntity.SetHealth(me, 60)` y `sv.CTerrorWeapon.SetClip1(arma, 5)` se reflejan en el cliente tras unos fotogramas (`ent.health` = 60, `ent.get(arma, "m_iClip1")` = 5) y se restauran (100 y 15). Siguen sin probarse en vivo las nativas que mueven al jugador o al mapa (`SetOrigin`, `SetAbsVelocity`, `Kill`) y las del Director.
+**Verified live (2026-12-29, host `l4d2lua-host 2`)**: the multi-client bridge accepts Volt and another client at the same time (log: `client connected (2 total)`, and when one disconnects `(1 left)`, Volt stays connected); a run through the MCP client takes ~0.1 s and `self_test.lua` gives 69 PASS / 0 FAIL (73 with `WRITES = true`). Writes confirmed: `sv.CBaseEntity.SetHealth(me, 60)` and `sv.CTerrorWeapon.SetClip1(weapon, 5)` show up on the client after a few frames (`ent.health` = 60, `ent.get(weapon, "m_iClip1")` = 5) and are restored (100 and 15). Still not tested live: the natives that move the player or the map (`SetOrigin`, `SetAbsVelocity`, `Kill`) and the Director ones.
 
-**Nativas que cambian el juego, verificadas en vivo (2026-12-29)**: `sv.CBaseEntity.SetOrigin` (+48 u: el servidor y el cliente ven la nueva altura y el jugador aterriza donde estaba), `SetVelocity` (nombre de script de la nativa `SetAbsVelocity`, RVA `0x5E570`; vz = 173 u/s tras pedir 200), `ent.velocity` con valores reales en movimiento (67, -236, 170), `Kill` sobre un infectado común (la entidad desaparece), `CDirector.WarpAllSurvivorsToCheckpoint` (los cuatro supervivientes se mueven ~2 500 u y se devuelven con `SetOrigin` con desviación 0,0) y `ForceNextStage` (no lanza error; sin efecto observable fuera de un final). Lecturas del Director: `GetHighestFlowSurvivor`/`GetLowestFlowSurvivor`/`GetRandomSurvivor` devuelven ya el índice de entidad (conversión de handle). Nota: `GetTimeSinceSpecialZombieKilled` exige un argumento. `scripts/write_test.lua` repite las pruebas reversibles (con `KILL_ONE_INFECTED` y `WARP_TEAM` desactivados por defecto): 8 PASS / 0 FAIL en vivo.
+**Game-changing natives, verified live (2026-12-29)**: `sv.CBaseEntity.SetOrigin` (+48 u: the server and the client see the new height and the player lands where they were), `SetVelocity` (script name of the native `SetAbsVelocity`, RVA `0x5E570`; vz = 173 u/s after asking for 200), `ent.velocity` with real values while moving (67, -236, 170), `Kill` on a common infected (the entity disappears), `CDirector.WarpAllSurvivorsToCheckpoint` (the four survivors move ~2,500 u and are put back with `SetOrigin` with a deviation of 0.0) and `ForceNextStage` (throws no error; no observable effect outside a finale). Director reads: `GetHighestFlowSurvivor`/`GetLowestFlowSurvivor`/`GetRandomSurvivor` now return the entity index (handle conversion). Note: `GetTimeSinceSpecialZombieKilled` requires an argument. `scripts/write_test.lua` repeats the reversible tests (with `KILL_ONE_INFECTED` and `WARP_TEAM` disabled by default): 8 PASS / 0 FAIL live.
 
-**Incidentes (2026-12-29 00:50 y 00:57): dos caídas de `left4dead2.exe` causadas por una firma mal derivada.** Los volcados de Steam (`C:\Program Files (x86)\Steam\dumps\crash_left4dead2.exe_*.dmp`) muestran una violación de acceso en `server.dll` dentro de la actualización por fotograma del jugador que sigue su área de navegación (`m_lastNavArea`): la tabla virtual del área valía `0x44E60000` (= el `float` 1840.0) y la segunda vez `2375.0`, es decir, una coordenada de esquina. **Causa**: `TerrorNavArea.GetCorner` es `thiscall(this = área, Vector* salida, int esquina)` (worker `s_124840`) y mi generador la derivó como "`this` en la pila", de modo que el área se pasaba como *buffer de salida* y la nativa escribía la esquina sobre los primeros 12 bytes del objeto (su vtable). La primera vez la llamó un barrido por patrón de nombre; la segunda una prueba mía. Mi primer diagnóstico (las nativas que rellenan una tabla de script) era una hipótesis equivocada para esa caída, aunque esas 13 siguen denegadas por precaución. **Arreglo**: `GetCorner` → hidden return (flag 8), `Convars.GetFloat/GetStr` (mismo defecto con el buffer variant de 16 B, habrían escrito sobre el objeto estático) → `VARRET`, `CTerrorPlayer.EyeAngles` → retorno por referencia (RETPTR). No queda ninguna nativa con flag 4 ("this en la pila"). Verificado en vivo: la cabecera del área no cambia tras `GetCorner`, y las cuatro esquinas forman un rectángulo de 105 × 265 que coincide con `GetSizeX/Y` y `GetCenter`; `EyeAngles` (31.8, 82.9) frente a `view.angles` (30.9, 84.1). **Reglas**: (1) auditar siempre las firmas derivadas con flag 4 contra el desensamblado; (2) un parámetro `handle` solo es seguro si es una entidad; (3) nunca barrer nativas por nombre en una partida en curso. Primitivas seguras de diagnóstico: `CBaseEntity.GetHealth(ptr - 0xEC)` lee una palabra en `ptr` y `CTerrorPlayer.SetSenseFlags(ptr - 0x4018, v)` la escribe (almacenamientos/cargas puros).
+**Incidents (2026-12-29 00:50 and 00:57): two `left4dead2.exe` crashes caused by a wrongly derived signature.** The Steam dumps (`C:\Program Files (x86)\Steam\dumps\crash_left4dead2.exe_*.dmp`) show an access violation in `server.dll` inside the per-frame update of the player that tracks its navigation area (`m_lastNavArea`): the area's virtual table was `0x44E60000` (= the `float` 1840.0) and the second time `2375.0`, that is, a corner coordinate. **Cause**: `TerrorNavArea.GetCorner` is `thiscall(this = area, Vector* output, int corner)` (worker `s_124840`) and my generator derived it as "`this` on the stack", so the area was passed as the *output buffer* and the native wrote the corner over the first 12 bytes of the object (its vtable). The first time it was called by a sweep by name pattern; the second by a test of mine. My first diagnosis (the natives that fill a script table) was a wrong hypothesis for that crash, although those 13 remain denied as a precaution. **Fix**: `GetCorner` → hidden return (flag 8), `Convars.GetFloat/GetStr` (same defect with the 16 B variant buffer, they would have written over the static object) → `VARRET`, `CTerrorPlayer.EyeAngles` → return by reference (RETPTR). No native is left with flag 4 ("this on the stack"). Verified live: the area header does not change after `GetCorner`, and the four corners form a 105 × 265 rectangle that matches `GetSizeX/Y` and `GetCenter`; `EyeAngles` (31.8, 82.9) against `view.angles` (30.9, 84.1). **Rules**: (1) always audit derived signatures with flag 4 against the disassembly; (2) a `handle` parameter is only safe if it is an entity; (3) never sweep natives by name in a running game. Safe diagnostic primitives: `CBaseEntity.GetHealth(ptr - 0xEC)` reads a word at `ptr` and `CTerrorPlayer.SetSenseFlags(ptr - 0x4018, v)` writes it (pure stores/loads).
 
-**Pruebas una por una tras los incidentes (2026-12-29, host con las firmas corregidas): `self_test.lua` = 74 PASS / 0 WARN / 0 FAIL.** Verificado en vivo con una verdad independiente: `Convars.GetFloat/GetStr` (igual que `cvar.get`/`cvar.get_string`, y el objeto estático `server+0x8305EB` queda intacto), `CNetPropManager` tipado (`GetPropType` = integer/Vector, `GetPropFloat` = `GetModelScale`, `GetPropVector` = `GetOrigin`, `GetPropEntity` = `GetActiveWeapon`, `SetPropInt/SetPropFloat` con el mismo valor), `CEntities` (`FindByClassname` itera los 4 jugadores, `FindInSphere` contiene al jugador, `FindByClassnameNearest` = el más cercano por fuerza bruta, `First/Next` recorre 1 287 entidades: 4 jugadores y 30 infectados, igual que el Director), áreas de navegación (ID de ida y vuelta, geometría, `ContainsOrigin`, `GetCorner`) y `EyeAngles`. Defectos hallados y corregidos en el camino: (1) las anulaciones de `CNetPropManager`/`Convars` perdían el objeto de clase en `ECX` (la nativa lanzaba excepción); (2) las entidades solo del servidor (p. ej. `sky_camera`, `entindex()` = 0 y sin edict) se confundían con el mundo y rompían `Next()` (ahora se devuelven como su handle de script y se aceptan de vuelta como argumento y como `self`; el índice 0 es el mundo). `GetPropIntArray` no se probó: `m_iAmmo` es de tipo `integer` en el servidor, no `array`.
+**One-by-one tests after the incidents (2026-12-29, host with the corrected signatures): `self_test.lua` = 74 PASS / 0 WARN / 0 FAIL.** Verified live against an independent truth: `Convars.GetFloat/GetStr` (same as `cvar.get`/`cvar.get_string`, and the static object `server+0x8305EB` stays intact), typed `CNetPropManager` (`GetPropType` = integer/Vector, `GetPropFloat` = `GetModelScale`, `GetPropVector` = `GetOrigin`, `GetPropEntity` = `GetActiveWeapon`, `SetPropInt/SetPropFloat` with the same value), `CEntities` (`FindByClassname` iterates the 4 players, `FindInSphere` contains the player, `FindByClassnameNearest` = the nearest by brute force, `First/Next` walks 1,287 entities: 4 players and 30 infected, the same as the Director), navigation areas (ID round trip, geometry, `ContainsOrigin`, `GetCorner`) and `EyeAngles`. Defects found and fixed along the way: (1) the `CNetPropManager`/`Convars` overrides lost the class object in `ECX` (the native threw an exception); (2) server-only entities (e.g. `sky_camera`, `entindex()` = 0 and no edict) were confused with the world and broke `Next()` (they are now returned as their script handle and accepted back as an argument and as `self`; index 0 is the world). `GetPropIntArray` was not tested: `m_iAmmo` is of type `integer` on the server, not `array`.
 
-## 9. Referencias internas
-`docs/L4D2-references.md` (investigación IDA de server.dll/client.dll, bugs, ideas), `L4D2Lua/docs/00..05-*.md`, `L4D2Lua/menu/README.md`, `src/luadoc.ts` (API visible al usuario).
+## 9. Internal references
+`docs/L4D2-references.md` (IDA research of server.dll/client.dll, bugs, ideas), `L4D2Lua/docs/00..05-*.md`, `L4D2Lua/menu/README.md`, `src/luadoc.ts` (the API visible to the user).
 
 ## 8g. Verification wave: Director, navigation mesh, player state (live, one native at a time)
 
