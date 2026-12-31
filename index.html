@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <title>Volt</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+
+  <body>
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <svg class="app-icon" viewBox="88 54 224 292" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path class="icon-bottom" d="M220.22 262.801C221.805 266.569 217.385 270.008 214.123 267.545L173.837 237.126C172.018 235.753 169.422 236.174 168.13 238.052L98.1015 339.881C95.4433 343.746 89.4502 340.668 91.0435 336.256L161.505 141.132C162.742 137.706 167.542 137.582 168.954 140.939L220.22 262.801Z" fill="currentColor"></path>
+          <path d="M175.952 138.528C174.32 134.791 178.672 131.294 181.97 133.693L223.448 163.859C225.254 165.172 227.785 164.752 229.071 162.927L302.095 59.2377C304.787 55.4157 310.728 58.525 309.122 62.9151L236.786 260.652C235.546 264.041 230.807 264.185 229.364 260.878L175.952 138.528Z" fill="currentColor"></path>
+        </svg>
+
+        <nav class="topnav">
+          <button class="nav-btn active" data-view="home" aria-label="Home">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house">
+              <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+              <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            </svg>
+          </button>
+
+          <button class="nav-btn" data-view="editor" aria-label="Editor">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layers">
+              <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
+              <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
+              <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+            </svg>
+          </button>
+
+          <button class="nav-btn" data-view="lua-doc" aria-label="Lua Doc">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-book-text">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+              <path d="M8 11h8" />
+              <path d="M8 7h6" />
+            </svg>
+          </button>
+
+          <button class="nav-btn" data-view="cvars" aria-label="Console">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-terminal">
+              <path d="M12 19h8" />
+              <path d="m4 17 6-6-6-6" />
+            </svg>
+          </button>
+
+          <button class="nav-btn" data-view="settings" aria-label="Settings">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu">
+              <path d="M4 5h16" />
+              <path d="M4 12h16" />
+              <path d="M4 19h16" />
+            </svg>
+          </button>
+        </nav>
+      </div>
+
+      <div class="titlebar-title">Volt</div>
+
+      <div class="titlebar-controls">
+        <button id="btn-notifications" class="ctrl ctrl-bell" aria-label="Notifications">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell preview-icon">
+            <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+            <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+          </svg>
+          <span class="notification-badge" hidden></span>
+        </button>
+        <button id="btn-min" class="ctrl" aria-label="Minimize">&#xE921;</button>
+        <button id="btn-max" class="ctrl" aria-label="Maximize">&#xE922;</button>
+        <button id="btn-close" class="ctrl ctrl-close" aria-label="Close">&#xE8BB;</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <main class="content"></main>
+    </div>
+  </body>
+</html>
+<!-- source by l8z4 -->
