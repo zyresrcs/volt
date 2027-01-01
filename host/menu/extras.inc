@@ -94,7 +94,7 @@ static int L_game_mods_online(lua_State* s) {
         *(volatile uint8_t*)a = want; VirtualProtect((void*)a, 1, old, &old); FlushInstructionCache(GetCurrentProcess(), (void*)a, 1); Log("mods_online: %s", on ? "patched (0x5E)" : "restored (0x5D)"); }
     lua_pushboolean(s, on); return 1;
 }
-static bool g_blurEnabled = true; static float g_blurAmount = 0.30f;   // game.menu_blur(on[, amount]): the blurred backdrop of the menu (ui_menu.inc); amount 0..1, 1 = strong, default 0.3
+static bool g_blurEnabled = false; static float g_blurAmount = 0.30f;   // game.menu_blur(on[, amount]): the blurred backdrop of the menu (ui_menu.inc); amount 0..1, 1 = strong, default 0.3
 static int L_game_menu_blur(lua_State* s) { g_blurEnabled = lua_toboolean(s, 1) != 0; if (lua_gettop(s) >= 2) { float a = (float)luaL_checknumber(s, 2); g_blurAmount = a < 0.f ? 0.f : a > 1.f ? 1.f : a; } lua_pushboolean(s, g_blurEnabled); lua_pushnumber(s, g_blurAmount); return 2; }
 // view.thirdperson(on[, forward, right, up]) -> true | nil, reason: Heaven's third person, in the two parts Heaven has.
 //  1. The client's own CInput functions CAM_ToThirdPerson (client.dll RVA 0x12DE30, CInput vtable slot 32) and CAM_ToFirstPerson (0x12DEA0, slot 33), called with ECX = g_pInput

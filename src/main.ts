@@ -9,7 +9,7 @@ import { apiIndex, createLuaDocView } from "./luadoc";
 import { createCvarsView } from "./cvars";
 import { animate } from "./motion";
 import { createSettingsView, loadSettings, registerEditorFrame, settings } from "./settings";
-import { confirmUnload } from "./confirm";
+import { askText, confirmUnload } from "./confirm";
 import { createFilesPanel, openExternal, saveActive } from "./files";
 import { createTerminalPanel } from "./terminal";
 import { createDock } from "./dock";
@@ -71,6 +71,13 @@ const ICON_PLAY = `
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-play preview-icon">
   <path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" />
   <circle cx="12" cy="12" r="10" />
+</svg>`;
+
+const ICON_LINK = `
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-cloud-download preview-icon">
+  <path d="M12 13v8l-4-4" />
+  <path d="m12 21 4-4" />
+  <path d="M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284" />
 </svg>`;
 
 const ICON_ERASER = `
@@ -166,6 +173,56 @@ async function runScript(editorWindow: EditorWindow) {
   }
 }
 
+const MAX_REMOTE_BYTES = 512 * 1024;
+const REMOTE_TIMEOUT_MS = 10000;
+
+async function runFromUrl(editorWindow: EditorWindow) {
+  const answer = await askText("Run from URL", "Link to a .lua file. It is downloaded and run in the game.", "https://");
+  if (answer === null) {
+    editorWindow.FocusEditor?.();
+    return;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(answer.trim());
+  } catch {
+    notify("error", "Invalid link", "That is not a valid URL.");
+    return;
+  }
+  if (url.protocol !== "https:") {
+    notify("error", "Invalid link", "Only https links are allowed.");
+    return;
+  }
+
+  if (!isAttached()) {
+    const text = "Not attached to the game. Press Inject first.";
+    log("warn", text);
+    notify("warning", "Not attached", text);
+    return;
+  }
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), REMOTE_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { cache: "no-cache", signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const code = await response.text();
+    if (!code.trim()) throw new Error("the file is empty");
+    if (code.length > MAX_REMOTE_BYTES) throw new Error("the file is larger than 512 KB");
+
+    if (settings.clearOnRun) clearConsole();
+    log("info", `Running ${url.host}${url.pathname} (${code.length} bytes)`);
+    await invoke("execute_script", { code });
+  } catch (error) {
+    const text = isAbortError(error) ? "The download timed out." : `${String(error)}. The site may not allow downloads from apps; raw GitHub links work.`;
+    log("error", text);
+    notify("error", "Run from URL failed", text);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 function clearScript(editorWindow: EditorWindow) {
   editorWindow.ClearCode?.();
 }
@@ -192,6 +249,7 @@ async function saveScript(_editorWindow: EditorWindow) {
 const editorTools: EditorTool[] = [
   { id: "inject", label: "Inject", icon: ICON_ROCKET, group: "left", action: injectEditor },
   { id: "run", label: "Run", icon: ICON_PLAY, group: "left", action: runScript },
+  { id: "url", label: "Run from URL", icon: ICON_LINK, group: "left", action: runFromUrl },
   { id: "unload", label: "Unload module", icon: ICON_POWER, group: "left", action: unloadEditor },
   { id: "clear", label: "Clear", icon: ICON_ERASER, group: "right", action: clearScript },
   { id: "open", label: "Open", icon: ICON_FOLDER_OPEN, group: "right", action: openScript },

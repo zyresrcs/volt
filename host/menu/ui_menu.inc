@@ -104,8 +104,8 @@ static bool Toggle(const char* id, bool* v) {
     ImGui::PushID(id); ImVec2 p = ImGui::GetCursorScreenPos(); const float w = 32, h = 16; ImGui::InvisibleButton("t", ImVec2(w, h)); bool clicked = ImGui::IsItemClicked(); if (clicked) *v = !*v;
     ImGuiStorage* st = ImGui::GetStateStorage(); ImGuiID key = ImGui::GetID("anim"); float t = st->GetFloat(key, *v ? 1.f : 0.f), target = *v ? 1.f : 0.f;
     float k = ImGui::GetIO().DeltaTime * 16.f; t += (target - t) * (k > 1.f ? 1.f : k); st->SetFloat(key, t);
-    ImDrawList* dl = ImGui::GetWindowDrawList(); dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Lerp32(IM_COL32(48, 48, 48, 255), C_BLUE, t), h * 0.5f);
-    dl->AddCircleFilled(ImVec2(p.x + 8 + t * (w - 16), p.y + h * 0.5f), 5.5f, IM_COL32(235, 235, 235, 255)); ImGui::PopID(); return clicked;
+    ImDrawList* dl = ImGui::GetWindowDrawList(); dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Lerp32(IM_COL32(48, 48, 48, 255), C_BLUE, t), 2.f);
+    float kx = p.x + 8 + t * (w - 16), ky = p.y + h * 0.5f; dl->AddRectFilled(ImVec2(kx - 5.f, ky - 5.f), ImVec2(kx + 5.f, ky + 5.f), IM_COL32(235, 235, 235, 255), 1.f); ImGui::PopID(); return clicked;
 }
 static void Section(const char* title) {   // small grey title and a hairline, no box
     ImGui::Dummy(ImVec2(0, 4)); ImVec2 p = ImGui::GetCursorScreenPos(); float avail = ImGui::GetContentRegionAvail().x; ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -122,13 +122,13 @@ static void RowPill(const char* label, const char* value, ImU32 tint, const char
     ImVec2 ts = ImGui::CalcTextSize(value), ls = ImGui::CalcTextSize(label); float pw = ts.x + 18, ph = lh + 4;
     bool two = false; ImVec2 ds(0, 0); if (detail && *detail) { ds = ImGui::CalcTextSize(detail); two = ls.x + ds.x + pw + 36 > avail; if (two) rh += lh + 1; }
     dl->AddText(ImVec2(p.x, p.y + 4), C_LABEL, label);
-    ImVec2 a(p.x + avail - pw, p.y + 2), b(p.x + avail, p.y + 2 + ph); dl->AddRectFilled(a, b, Alpha(tint, 46), ph * 0.5f); dl->AddText(ImVec2(a.x + 9, a.y + (ph - ts.y) * 0.5f), C_ACTIVE, value);
+    ImVec2 a(p.x + avail - pw, p.y + 2), b(p.x + avail, p.y + 2 + ph); dl->AddRectFilled(a, b, Alpha(tint, 46), 2.f); dl->AddText(ImVec2(a.x + 9, a.y + (ph - ts.y) * 0.5f), C_ACTIVE, value);
     if (detail && *detail) { if (two) dl->AddText(ImVec2(p.x, p.y + 4 + lh + 1), Alpha(C_LABEL, 200), detail); else dl->AddText(ImVec2(a.x - 10 - ds.x, p.y + 4), Alpha(C_LABEL, 200), detail); }
     ImGui::Dummy(ImVec2(avail, rh));
 }
 static bool Button(const char* label, bool danger = false, float w = 0.f) {
     ImGui::PushStyleColor(ImGuiCol_Button, C_FILL); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, C_FILL2); ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(255, 255, 255, 36));
-    ImGui::PushStyleColor(ImGuiCol_Text, danger ? C_RED : C_VALUE); ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.f); ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14, 7));
+    ImGui::PushStyleColor(ImGuiCol_Text, danger ? C_RED : C_VALUE); ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 2.f); ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14, 7));
     bool r = ImGui::Button(label, ImVec2(w, 0)); ImGui::PopStyleVar(2); ImGui::PopStyleColor(4); return r;
 }
 static void CheckRows(std::vector<Row>& v) {
@@ -137,7 +137,7 @@ static void CheckRows(std::vector<Row>& v) {
 }
 
 static void StyleVolt() {
-    ImGuiStyle& s = ImGui::GetStyle(); s.WindowRounding = 8; s.ChildRounding = 6; s.FrameRounding = 6; s.PopupRounding = 6; s.GrabRounding = 6; s.ScrollbarRounding = 6; s.TabRounding = 6;
+    ImGuiStyle& s = ImGui::GetStyle(); s.WindowRounding = 3; s.ChildRounding = 2; s.FrameRounding = 2; s.PopupRounding = 2; s.GrabRounding = 1; s.ScrollbarRounding = 0; s.TabRounding = 2;
     s.GrabMinSize = 9; s.WindowBorderSize = 1; s.FrameBorderSize = 0; s.ItemSpacing = ImVec2(8, 6); s.FramePadding = ImVec2(10, 6); s.WindowPadding = ImVec2(12, 10); s.ScrollbarSize = 6;
     ImVec4* c = s.Colors; auto V = [](int r, int g, int b, int a) { return ImVec4(r / 255.f, g / 255.f, b / 255.f, a / 255.f); };
     c[ImGuiCol_WindowBg] = V(15, 15, 15, 250); c[ImGuiCol_ChildBg] = V(0, 0, 0, 0); c[ImGuiCol_PopupBg] = V(20, 20, 20, 250); c[ImGuiCol_Border] = V(255, 255, 255, 18); c[ImGuiCol_Text] = V(190, 190, 190, 255); c[ImGuiCol_TextDisabled] = V(100, 100, 100, 255);
@@ -186,12 +186,12 @@ static int g_tab = 0;
 static void DrawVoltMenu(const Live& L, ImGuiIO& io) {
     float W = io.DisplaySize.x - 40.f < 540.f ? io.DisplaySize.x - 40.f : 540.f, H = io.DisplaySize.y - 40.f < 380.f ? io.DisplaySize.y - 40.f : 380.f, SIDE = W < 520.f ? 112.f : 130.f;   // small on purpose: the blurred game around it is part of the look
     ImGui::SetNextWindowSize(ImVec2(W, H), ImGuiCond_Always); ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f - W * 0.5f, io.DisplaySize.y * 0.5f - H * 0.5f), ImGuiCond_Appearing);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0)); ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f); ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 3.f); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0)); ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f); ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
     bool shown = ImGui::Begin("##volt", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize);
     ImGui::PopStyleColor(); ImGui::PopStyleVar(3);
     if (!shown) { ImGui::End(); return; }
     ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 p = ImGui::GetWindowPos(), sz = ImGui::GetWindowSize();
-    dl->AddRectFilled(p, ImVec2(p.x + sz.x, p.y + sz.y), g_blurFinal ? IM_COL32(15, 15, 15, 236) : C_BG, 8.f); dl->AddRect(p, ImVec2(p.x + sz.x, p.y + sz.y), C_LINE, 8.f);
+    dl->AddRectFilled(p, ImVec2(p.x + sz.x, p.y + sz.y), g_blurFinal ? IM_COL32(15, 15, 15, 236) : C_BG, 3.f); dl->AddRect(p, ImVec2(p.x + sz.x, p.y + sz.y), C_LINE, 3.f);
     dl->AddLine(ImVec2(p.x + SIDE, p.y + 1), ImVec2(p.x + SIDE, p.y + sz.y - 1), C_LINE);
 
     // sidebar: the app's bolt (bottom half white, top half grey), the name, then a plain list
@@ -202,7 +202,7 @@ static void DrawVoltMenu(const Live& L, ImGuiIO& io) {
     for (int i = 0; i < 8; i++) {
         ImGui::SetCursorPos(ImVec2(8, y)); ImGui::PushID(i); ImVec2 a = ImGui::GetCursorScreenPos(); bool sel = g_tab == i;
         if (ImGui::InvisibleButton("nav", ImVec2(SIDE - 16, 30))) g_tab = i; bool hov = ImGui::IsItemHovered();
-        if (sel) dl->AddRectFilled(a, ImVec2(a.x + SIDE - 16, a.y + 30), C_FILL2, 6.f); else if (hov) dl->AddRectFilled(a, ImVec2(a.x + SIDE - 16, a.y + 30), C_FILL, 6.f);
+        if (sel) dl->AddRectFilled(a, ImVec2(a.x + SIDE - 16, a.y + 30), C_FILL2, 2.f); else if (hov) dl->AddRectFilled(a, ImVec2(a.x + SIDE - 16, a.y + 30), C_FILL, 2.f);
         dl->AddText(ImVec2(a.x + 12, a.y + 15 - ImGui::GetTextLineHeight() * 0.5f), sel ? C_ACTIVE : (hov ? C_VALUE : C_LABEL), names[i]); ImGui::PopID(); y += 32;
     }
     dl->AddText(ImVec2(p.x + 16, p.y + sz.y - 28), Alpha(C_LABEL, 170), SIDE < 130.f ? "Insert" : "Insert to close");
