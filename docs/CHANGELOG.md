@@ -3,7 +3,7 @@
 ## 0.1.3
 
 ### Added
-- Run from URL: a new button in the editor toolbar downloads a `.lua` file from an https link and runs it in the game. It is the closest thing to `loadstring(game:HttpGet(url))()`; the download is done by the app, never by the Lua script.
+- `loadstring(game:HttpGet("https://..."))()` now works when you press Run. Volt downloads the file from the https link and runs it in the game; the Lua script itself still has no network access.
 
 ### Changed
 - The in-game menu is flatter: square corners, square toggles, a solid panel and no background blur by default (`game.menu_blur(true)` turns it back on).
