@@ -8,6 +8,7 @@
 - Changelog on the Home screen, next to the Volt logo. It reads this file from GitHub and falls back to the copy bundled in the app. The "From GitHub" label opens the file in the browser.
 - The script list can be resized by dragging its right edge (double-click resets the width). The resizers now share one style: a small handle that grows on hover and while dragging.
 - A reminder with a "Join now" button that opens the Discord invite. It shows a few seconds after the app starts and then every 5 minutes.
+- MCP server and API reference as a separate download (`Volt_0.1.2_mcp.zip`; same content as the 0.1.1 download).
 
 ### Changed
 - The editor area is one flat surface in the UI colour. Panels have no borders or gaps; only the resizers separate them. The editor itself uses the same colour.
