@@ -1,4 +1,3 @@
-// Changelog view. Tries the live CHANGELOG.md on GitHub first and falls back to the copy bundled in docs/.
 import { openUrl } from "@tauri-apps/plugin-opener";
 import bundled from "../docs/CHANGELOG.md?raw";
 
@@ -12,7 +11,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node;
 }
 
-// `code` spans only; everything else is plain text (set through textContent, never innerHTML).
 function inline(target: HTMLElement, text: string) {
   text.split(/(`[^`]+`)/g).forEach((part) => {
     if (!part) return;
@@ -60,15 +58,12 @@ function render(markdown: string, into: HTMLElement) {
   }
 }
 
-// Compact panel for the home screen: newest release open, older ones behind a toggle.
 export function createChangelogPanel(): HTMLElement {
   const panel = el("section", "home-changelog");
   const head = el("div", "cl-head");
   const title = el("span", "cl-title", "Changelog");
-  // Says where the text came from; pressing it opens the changelog on GitHub.
   const source = el("button", "cl-source", "Bundled copy");
   source.type = "button";
-  source.title = "Open the changelog on GitHub";
   source.addEventListener("click", () => {
     void openUrl(PAGE).catch(() => {
       void navigator.clipboard.writeText(PAGE).catch(() => {});
@@ -111,3 +106,5 @@ export function createChangelogPanel(): HTMLElement {
 
   return panel;
 }
+
+// source by l8z4

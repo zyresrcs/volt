@@ -1,4 +1,3 @@
-// Small syntax-highlighted code sample shown while editing a theme, coloured live from the draft palette.
 import { COLORS, type Theme } from "./themes";
 
 const SAMPLE = `-- Comments look like this
@@ -114,3 +113,5 @@ export function createCodePreview(theme: Theme, selectedLines = 2, caretLine = 1
   tint(theme);
   return { element: box, tint };
 }
+
+// source by l8z4

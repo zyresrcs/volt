@@ -421,7 +421,6 @@ window.addEventListener("DOMContentLoaded", () => {
   setupNavigation();
   setupNotifications();
 
-  // No browser context menu anywhere except the script list (its own menu) and the editor.
   document.addEventListener("contextmenu", (event) => {
     const target = event.target as Element | null;
     if (target?.closest(".files-list, .ctx-menu, .editor-stage")) return;

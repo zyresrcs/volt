@@ -1,5 +1,3 @@
-// Colour themes: one palette drives the whole interface (surfaces, text, accent) and the code editor.
-// "default" is Volt's original look and leaves the stylesheet untouched.
 export type Theme = {
   name: string;
   light?: boolean;
@@ -64,7 +62,6 @@ export const THEME_STORAGE_KEY = "volt_theme";
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-/** Blend two #rrggbb colours: p = 0 gives a, p = 1 gives b. */
 export function mix(a: string, b: string, p: number): string {
   const x = channels(a);
   const y = channels(b);
@@ -73,7 +70,6 @@ export function mix(a: string, b: string, p: number): string {
 
 export const rgbChannels = (hex: string) => channels(hex).join(", ");
 
-// ---- your own themes ----
 export const COLORS = [
   ["bg", "Background"], ["fg", "Text and UI"], ["accent", "Accent"], ["kw", "Keywords"],
   ["fn", "Functions"], ["str", "Strings"], ["num", "Numbers"], ["comment", "Comments"],
@@ -155,3 +151,5 @@ export function decodeTheme(code: string): Theme | null {
     return null;
   }
 }
+
+// source by l8z4

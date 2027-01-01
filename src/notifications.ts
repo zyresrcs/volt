@@ -17,7 +17,6 @@ interface NotificationItem {
 
 export interface NotificationAction {
   label: string;
-  /** Opened in the default browser when the button is pressed. */
   url: string;
 }
 
@@ -102,7 +101,6 @@ function buildEntry(item: NotificationItem, className: string): HTMLElement {
     button.addEventListener("click", (event) => {
       event.stopPropagation();
       openUrl(action.url).catch((error) => {
-        // Could not start the browser: keep the link usable by putting it on the clipboard.
         void navigator.clipboard.writeText(action.url).catch(() => {});
         notify("error", "Could not open the link", `${String(error)} The link was copied instead: ${action.url}`);
       });
@@ -150,7 +148,6 @@ function dismissToast(toast: HTMLElement) {
 
 function showToast(item: NotificationItem) {
   const toast = buildEntry(item, "toast");
-  // Pressing a toast closes it and opens the notification list.
   toast.addEventListener("click", () => {
     dismissToast(toast);
     setPanelOpen(true);
@@ -252,15 +249,13 @@ export function setupNotifications() {
   startDiscordReminder();
 }
 
-// Once at start-up and then every few minutes, a toast with a button that opens the Discord invite in the browser.
 const DISCORD_URL = "https://discord.gg/cs7Jhuqaxd";
 const DISCORD_EVERY_MS = 5 * 60 * 1000;
-const DISCORD_FIRST_MS = 4000; // once shortly after the app starts
+const DISCORD_FIRST_MS = 4000;
 const DISCORD_TOAST_MS = 15000;
 let discordTimer = 0;
 
 function showDiscordReminder() {
-  // Do not pile up: skip this round if the previous reminder is still on screen.
   if (toastStack.querySelector(".toast .notification-action")) return;
   notify("info", "Enjoying Volt?", "Join my Discord.", {
     action: { label: "Join now", url: DISCORD_URL },

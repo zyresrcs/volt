@@ -333,7 +333,6 @@ export async function saveActive() {
   }
 }
 
-// Drag the right edge of the script list to resize it; double-click resets. Width is remembered.
 const FILES_W_KEY = "volt_files_w";
 const FILES_W_DEFAULT = 208;
 function attachFilesGrip(panel: HTMLElement) {

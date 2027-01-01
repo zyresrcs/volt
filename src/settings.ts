@@ -90,13 +90,12 @@ export function onSettingsChange(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-// ---- themes ----
 const THEME_VARS = ["--app-bg", "--panel", "--surface", "--text", "--mid", "--hi", "--w", "--accent", "--line", "--fill", "--fill-strong", "--grip", "--grip-line", "--grip-hover", "--grip-drag"];
 let draft: Theme | null = null;
 const themeId = () => (findTheme(settings.theme) ? settings.theme : DEFAULT_THEME_ID);
 const currentTheme = (): Theme => draft ?? findTheme(themeId())!;
 let appliedSignature = "";
-let editingId: string | null = null; // custom theme being edited, null while creating a new one
+let editingId: string | null = null;
 
 type EditorThemeWindow = Window & { ApplyTheme?: (theme: Theme & { id: string }) => void };
 
@@ -105,7 +104,6 @@ function pushEditorTheme(frame: HTMLIFrameElement) {
   (frame.contentWindow as EditorThemeWindow | null)?.ApplyTheme?.(theme);
 }
 
-// While a theme is being edited, the whole app previews it live.
 function setThemeDraft(theme: Theme | null) {
   draft = theme;
   if (!theme) editingId = null;
@@ -389,7 +387,6 @@ function themeSection(refresh: () => void): HTMLElement[] {
     b.type = "button";
     b.innerHTML = svg;
     b.setAttribute("aria-label", label);
-    b.title = label;
     b.addEventListener("click", (event) => {
       event.stopPropagation();
       action();
