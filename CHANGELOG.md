@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3
+
+### Added
+- Run from URL: a new button in the editor toolbar downloads a `.lua` file from an https link and runs it in the game. It is the closest thing to `loadstring(game:HttpGet(url))()`; the download is done by the app, never by the Lua script.
+
+### Changed
+- The in-game menu is flatter: square corners, square toggles, a solid panel and no background blur by default (`game.menu_blur(true)` turns it back on).
+- The About page of the in-game menu no longer mentions `-insecure`.
+
 ## 0.1.2
 
 ### Added
