@@ -333,10 +333,62 @@ export async function saveActive() {
   }
 }
 
+// Drag the right edge of the script list to resize it; double-click resets. Width is remembered.
+const FILES_W_KEY = "volt_files_w";
+const FILES_W_DEFAULT = 208;
+function attachFilesGrip(panel: HTMLElement) {
+  const grip = document.createElement("div");
+  grip.className = "files-grip";
+  panel.append(grip);
+
+  let width = FILES_W_DEFAULT;
+  try {
+    width = Number(localStorage.getItem(FILES_W_KEY)) || FILES_W_DEFAULT;
+  } catch {}
+  const clamp = (w: number) => Math.round(Math.max(150, Math.min(w, window.innerWidth - 360)));
+  const apply = () => panel.style.setProperty("--files-w", `${clamp(width)}px`);
+  const save = () => {
+    try {
+      localStorage.setItem(FILES_W_KEY, String(clamp(width)));
+    } catch {}
+  };
+
+  grip.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startW = panel.getBoundingClientRect().width;
+    grip.setPointerCapture(event.pointerId);
+    document.documentElement.classList.add("resizing", "resizing-x");
+    const move = (e: PointerEvent) => {
+      width = clamp(startW + e.clientX - startX);
+      apply();
+    };
+    const up = () => {
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      grip.removeEventListener("pointercancel", up);
+      document.documentElement.classList.remove("resizing", "resizing-x");
+      save();
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+    grip.addEventListener("pointercancel", up);
+  });
+  grip.addEventListener("dblclick", () => {
+    width = FILES_W_DEFAULT;
+    apply();
+    save();
+  });
+  window.addEventListener("resize", apply);
+  apply();
+}
+
 export function createFilesPanel(getEditor: () => EditorApi | null): HTMLElement {
   editorApi = getEditor;
   const panel = document.createElement("aside");
   panel.className = "files-panel";
+  attachFilesGrip(panel);
 
   const header = document.createElement("div");
   header.className = "files-header";

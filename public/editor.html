@@ -1,6 +1,15 @@
 ﻿<!doctype html>
 <html lang="en">
   <head>
+    <script>
+      try {
+        var __t = JSON.parse(localStorage.getItem("volt_theme"));
+        if (__t && __t.bg && __t.id !== "default") {
+          document.documentElement.style.background = __t.bg;
+          document.documentElement.style.colorScheme = __t.light ? "light" : "dark";
+        }
+      } catch (e) {}
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Editor</title>
@@ -13,7 +22,7 @@
         margin: 0;
         padding: 0;
         overflow: hidden;
-        background-color: #0f0f0f;
+        background-color: var(--bg, #0a0a0a);
       }
     </style>
   </head>
@@ -130,9 +139,9 @@
           { token: "delimiter.bracket", foreground: "a0a0a0" },
         ],
         colors: {
-          "editor.background": "#0f0f0f",
+          "editor.background": "#0a0a0a",
           "editor.foreground": "#bdbdbd",
-          "editorGutter.background": "#0f0f0f",
+          "editorGutter.background": "#0a0a0a",
           "editorCursor.foreground": "#8f8f8f",
           "editorLineNumber.foreground": "#4a4a4a",
           "editorLineNumber.activeForeground": "#a8a8a8",
@@ -162,6 +171,107 @@
           "scrollbarSlider.activeBackground": "#ffffff30",
         },
       };
+
+
+      // ---- colour themes (pushed by Volt's Settings > Themes; also read from localStorage on start) ----
+      function readTheme() {
+        try { return JSON.parse(localStorage.getItem("volt_theme")); } catch (e) { return null; }
+      }
+
+      function mixColor(a, b, p) {
+        var out = "#";
+        for (var i = 1; i < 7; i += 2) {
+          var x = parseInt(a.substr(i, 2), 16), y = parseInt(b.substr(i, 2), 16);
+          out += ("0" + Math.round(x + (y - x) * p).toString(16)).slice(-2);
+        }
+        return out;
+      }
+
+      window.ApplyTheme = function (t) {
+        if (!t || !t.bg) t = { id: "default" };
+        var root = document.documentElement.style;
+        if (t.id === "default") {
+          root.removeProperty("--bg");
+          root.background = "";
+          root.colorScheme = "";
+        } else {
+          root.setProperty("--bg", t.bg);
+          root.background = t.bg;
+          root.colorScheme = t.light ? "light" : "dark";
+        }
+        if (!window.monaco) return;
+        if (t.id === "default") {
+          monaco.editor.defineTheme("Volt", THEME);
+          monaco.editor.setTheme("Volt");
+          return;
+        }
+        var g = function (p) { return mixColor(t.bg, t.fg, p); };
+        var rule = function (token, color, style) {
+          var r = { token: token, foreground: color.slice(1) };
+          if (style) r.fontStyle = style;
+          return r;
+        };
+        var rules = function (color, style, tokens) {
+          return tokens.split(" ").map(function (k) { return rule(k, color, style); });
+        };
+        monaco.editor.defineTheme("Volt", {
+          base: t.light ? "vs" : "vs-dark",
+          inherit: true,
+          rules: [].concat(
+            rules(t.kw, "bold", "keyword"),
+            rules(t.type, "", "storage.type support.type"),
+            rules(t.fn, "", "entity.name.function"),
+            rules(t.text, "", "identifier"),
+            rules(t.comment, "italic", "comment variable.language.self"),
+            rules(t.prop, "", "variable.property"),
+            rules(t.str, "", "string"),
+            rules(t.num, "", "string.escape number number.hex constant.language"),
+            rules(g(0.62), "", "delimiter.bracket"),
+            rules(g(0.5), "", "delimiter"),
+            rules(t.op, "", "operator")
+          ),
+          colors: {
+            "editor.background": t.bg,
+            "editor.foreground": g(0.72),
+            "editorGutter.background": t.bg,
+            "editorCursor.foreground": t.cursor || t.fn,
+            "editorLineNumber.foreground": g(0.3),
+            "editorLineNumber.activeForeground": g(0.75),
+            "editor.lineHighlightBackground": t.fg + "08",
+            "editor.lineHighlightBorder": "#00000000",
+            "editor.selectionBackground": (t.sel || t.kw) + "3A",
+            "editor.inactiveSelectionBackground": (t.sel || t.kw) + "22",
+            "editor.selectionHighlightBackground": (t.sel || t.kw) + "1E",
+            "editor.wordHighlightBackground": t.fg + "12",
+            "editorIndentGuide.background1": t.fg + "0C",
+            "editorIndentGuide.activeBackground1": t.fg + "24",
+            "editorBracketMatch.background": (t.match || t.kw) + "30",
+            "editorBracketMatch.border": "#00000000",
+            "editorWidget.background": g(0.07),
+            "editorWidget.border": g(0.16),
+            "editorWidget.foreground": g(0.75),
+            "editorSuggestWidget.background": g(0.07),
+            "editorSuggestWidget.border": g(0.16),
+            "editorSuggestWidget.foreground": g(0.75),
+            "editorSuggestWidget.selectedBackground": g(0.14),
+            "editorSuggestWidget.highlightForeground": t.kw,
+            "editorHoverWidget.background": g(0.07),
+            "editorHoverWidget.border": g(0.16),
+            "editor.findMatchBackground": t.kw + "55",
+            "editor.findMatchHighlightBackground": t.kw + "2A",
+            "focusBorder": "#00000000",
+            "scrollbar.shadow": "#00000000",
+            "scrollbarSlider.background": t.fg + "14",
+            "scrollbarSlider.hoverBackground": t.fg + "24",
+            "scrollbarSlider.activeBackground": t.fg + "30"
+          }
+        });
+        monaco.editor.setTheme("Volt");
+      };
+
+      window.addEventListener("storage", function (e) {
+        if (e.key === null || e.key === "volt_theme") window.ApplyTheme(readTheme());
+      });
 
       let editor = null;
       let pendingCode = "";
@@ -234,6 +344,7 @@
         require(["vs/basic-languages/monaco.contribution"], function () {
           monaco.languages.setMonarchTokensProvider("lua", LUA_TOKENS);
           monaco.editor.defineTheme("Volt", THEME);
+          window.ApplyTheme(readTheme());
 
 
           // ---- Volt API: autocomplete, hover and signature help (window.VOLT_API is provided by the host page, see apiIndex() in luadoc.ts) ----

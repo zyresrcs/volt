@@ -1,6 +1,9 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { apiMarkdown, cvarsJson, everythingMarkdown } from "./docexport";
 import { AI_GUIDE } from "./docguide";
+import { notify } from "./notifications";
+import { createCodePreview } from "./themepreview";
+import { COLORS, DEFAULT_THEME_ID, THEMES, THEME_STORAGE_KEY, addCustom, custom, decodeTheme, encodeTheme, findTheme, isLight, mix, removeCustom, rgbChannels, type Theme } from "./themes";
 
 type ToggleKey =
   | "alwaysOnTop" | "animations" | "toasts" | "confirmUnload"
@@ -9,7 +12,7 @@ type ToggleKey =
 type NumberKey = "opacity" | "consoleHeight" | "consoleFont" | "consoleMaxLines" | "editorFont";
 type ChoiceKey = "density";
 
-export type Settings = Record<ToggleKey, boolean> & Record<NumberKey, number> & { density: "comfortable" | "compact"; dockSplit: number; mcpPath: string };
+export type Settings = Record<ToggleKey, boolean> & Record<NumberKey, number> & { density: "comfortable" | "compact"; dockSplit: number; mcpPath: string; theme: string };
 
 interface Base { title: string; hint: string }
 interface Toggle extends Base { kind: "toggle"; key: ToggleKey }
@@ -34,7 +37,7 @@ const MCP_TOOLS: [string, string][] = [
   ["volt_inject / volt_unload / volt_reset", "Load, detach or reset the host."],
 ];
 
-const TAB_ICONS: Record<string, string> = {"Window": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/><path d=\"M10 4v4\"/><path d=\"M2 8h20\"/><path d=\"M6 4v4\"/></svg>", "Output": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m7 11 2-2-2-2\"/><path d=\"M11 13h4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"/></svg>", "Editor": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m18 16 4-4-4-4\"/><path d=\"m6 8-4 4 4 4\"/><path d=\"m14.5 4-5 16\"/></svg>", "AI / MCP": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\"/><path d=\"M20 3v4\"/><path d=\"M22 5h-4\"/><path d=\"M4 17v2\"/><path d=\"M5 18H3\"/></svg>", "Data": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\"/><path d=\"M3 5V19A9 3 0 0 0 21 19V5\"/><path d=\"M3 12A9 3 0 0 0 21 12\"/></svg>"};
+const TAB_ICONS: Record<string, string> = {"Themes": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\"/><path d=\"M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z\"/></svg>", "Window": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/><path d=\"M10 4v4\"/><path d=\"M2 8h20\"/><path d=\"M6 4v4\"/></svg>", "Output": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m7 11 2-2-2-2\"/><path d=\"M11 13h4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"/></svg>", "Editor": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m18 16 4-4-4-4\"/><path d=\"m6 8-4 4 4 4\"/><path d=\"m14.5 4-5 16\"/></svg>", "AI / MCP": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\"/><path d=\"M20 3v4\"/><path d=\"M22 5h-4\"/><path d=\"M4 17v2\"/><path d=\"M5 18H3\"/></svg>", "Data": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\"/><path d=\"M3 5V19A9 3 0 0 0 21 19V5\"/><path d=\"M3 12A9 3 0 0 0 21 12\"/></svg>"};
 
 const SECTIONS: { title: string; options: Option[] }[] = [
   {
@@ -74,7 +77,7 @@ const DEFAULTS: Settings = {
   alwaysOnTop: false, opacity: 100, animations: true, toasts: true, density: "comfortable", confirmUnload: true,
   consoleHeight: 190, consoleFont: 12, consoleMaxLines: 600, timestamps: true, autoScroll: true, wrapLines: true, clearOnRun: false,
   editorFont: 13, editorWrap: false, editorMinimap: false,
-  dockSplit: 50, mcpPath: DEFAULT_MCP_PATH,
+  dockSplit: 50, mcpPath: DEFAULT_MCP_PATH, theme: DEFAULT_THEME_ID,
 };
 
 export const settings: Settings = { ...DEFAULTS };
@@ -85,6 +88,68 @@ const listeners = new Set<() => void>();
 export function onSettingsChange(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+// ---- themes ----
+const THEME_VARS = ["--app-bg", "--panel", "--surface", "--text", "--mid", "--hi", "--w", "--accent", "--line", "--fill", "--fill-strong", "--grip", "--grip-line", "--grip-hover", "--grip-drag"];
+let draft: Theme | null = null;
+const themeId = () => (findTheme(settings.theme) ? settings.theme : DEFAULT_THEME_ID);
+const currentTheme = (): Theme => draft ?? findTheme(themeId())!;
+let appliedSignature = "";
+let editingId: string | null = null; // custom theme being edited, null while creating a new one
+
+type EditorThemeWindow = Window & { ApplyTheme?: (theme: Theme & { id: string }) => void };
+
+function pushEditorTheme(frame: HTMLIFrameElement) {
+  const theme = { ...currentTheme(), id: draft ? "draft" : themeId() };
+  (frame.contentWindow as EditorThemeWindow | null)?.ApplyTheme?.(theme);
+}
+
+// While a theme is being edited, the whole app previews it live.
+function setThemeDraft(theme: Theme | null) {
+  draft = theme;
+  if (!theme) editingId = null;
+  paintTheme();
+}
+
+function paintTheme() {
+  const id = draft ? "draft" : themeId();
+  const t = currentTheme();
+  const signature = id + JSON.stringify(t);
+  if (signature === appliedSignature) return;
+  appliedSignature = signature;
+  const root = document.documentElement;
+  if (id === DEFAULT_THEME_ID) {
+    THEME_VARS.forEach((name) => root.style.removeProperty(name));
+    root.style.removeProperty("color-scheme");
+  } else {
+    const ramp = (p: number) => mix(t.bg, t.fg, p);
+    const vars: Record<string, string> = {
+      "--app-bg": t.bg,
+      "--panel": ramp(0.035),
+      "--surface": ramp(0.06),
+      "--text": ramp(0.5),
+      "--mid": ramp(0.62),
+      "--hi": ramp(0.9),
+      "--w": rgbChannels(t.fg),
+      "--accent": t.accent,
+      "--line": `rgba(${rgbChannels(t.fg)}, 0.1)`,
+      "--fill": `rgba(${rgbChannels(t.fg)}, 0.06)`,
+      "--fill-strong": `rgba(${rgbChannels(t.fg)}, 0.1)`,
+      "--grip": ramp(0.14),
+      "--grip-line": ramp(0.2),
+      "--grip-hover": ramp(0.34),
+      "--grip-drag": ramp(0.6),
+    };
+    Object.entries(vars).forEach(([name, value]) => root.style.setProperty(name, value));
+    root.style.setProperty("color-scheme", t.light ? "light" : "dark");
+  }
+  if (!draft) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify({ ...t, id }));
+    } catch {}
+  }
+  editorFrames.forEach(pushEditorTheme);
 }
 
 type EditorWindow = Window & { ApplyEditorOptions?: (o: Record<string, unknown>) => void };
@@ -101,8 +166,12 @@ function pushEditorOptions(frame: HTMLIFrameElement) {
 // The editor page registers its iframe so layout options reach it now and after every change.
 export function registerEditorFrame(frame: HTMLIFrameElement) {
   editorFrames.add(frame);
-  frame.addEventListener("load", () => pushEditorOptions(frame));
+  frame.addEventListener("load", () => {
+    pushEditorOptions(frame);
+    pushEditorTheme(frame);
+  });
   pushEditorOptions(frame);
+  pushEditorTheme(frame);
 }
 
 export function applySettings() {
@@ -115,6 +184,7 @@ export function applySettings() {
   root.style.setProperty("--console-height", `${settings.consoleHeight}px`);
   root.style.setProperty("--console-font", `${settings.consoleFont}px`);
   root.style.setProperty("--dock-split", `${Math.min(75, Math.max(30, settings.dockSplit))}%`);
+  paintTheme();
   editorFrames.forEach(pushEditorOptions);
   listeners.forEach((fn) => fn());
 }
@@ -303,6 +373,199 @@ function mcpSection(): HTMLElement {
   return rows;
 }
 
+function themeSection(refresh: () => void): HTMLElement[] {
+  const cards = new Map<string, HTMLElement>();
+
+  const icon = (path: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+  const ICONS = {
+    edit: icon('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>'),
+    trash: icon('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>'),
+    share: icon('<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'),
+  };
+
+  const iconButton = (svg: string, label: string, action: () => void) => {
+    const b = el("button", "theme-tool");
+    b.type = "button";
+    b.innerHTML = svg;
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    b.addEventListener("click", (event) => {
+      event.stopPropagation();
+      action();
+    });
+    return b;
+  };
+
+  const select = (id: string) => {
+    set("theme", id);
+    cards.forEach((c, key) => c.classList.toggle("on", key === id));
+  };
+
+  const card = (id: string, t: Theme) => {
+    const wrap = el("div", "theme-card");
+    const pick = el("button", "theme-pick");
+    pick.type = "button";
+    const preview = el("span", "theme-preview");
+    preview.style.background = t.bg;
+    [[t.kw, 34], [t.fn, 52], [t.str, 64], [t.comment, 44]].forEach(([color, width]) => {
+      const bar = el("i", "theme-bar");
+      bar.style.background = String(color);
+      bar.style.width = `${width}%`;
+      preview.append(bar);
+    });
+    const dot = el("span", "theme-accent");
+    dot.style.background = t.accent;
+    preview.append(dot);
+    pick.append(preview, el("span", "theme-name", t.name));
+    pick.addEventListener("click", () => select(id));
+    wrap.append(pick);
+
+    if (custom[id]) {
+      const tools = el("span", "theme-tools");
+      tools.append(
+        iconButton(ICONS.share, "Copy share code", () => {
+          void navigator.clipboard.writeText(encodeTheme(custom[id])).then(
+            () => notify("success", "Copied", `Share code for "${custom[id].name}" is in your clipboard.`),
+            () => notify("error", "Copy failed", "The clipboard is not available."),
+          );
+        }),
+        iconButton(ICONS.edit, "Edit theme", () => startEdit(id)),
+        iconButton(ICONS.trash, "Delete theme", () => {
+          const name = custom[id].name;
+          removeCustom(id);
+          if (settings.theme === id) set("theme", DEFAULT_THEME_ID);
+          notify("info", "Theme deleted", `"${name}" was removed.`);
+          refresh();
+        }),
+      );
+      wrap.append(tools);
+    }
+    cards.set(id, wrap);
+    return wrap;
+  };
+
+  const group = (title: string, list: [string, Theme][]) => {
+    const wrap = el("div", "theme-group");
+    const grid = el("div", "theme-grid");
+    list.forEach(([id, t]) => grid.append(card(id, t)));
+    wrap.append(el("p", "pref-note", title), grid);
+    return wrap;
+  };
+
+  function startEdit(id: string | null) {
+    const base = id ? custom[id] : currentTheme();
+    editingId = id;
+    setThemeDraft({ ...base, name: id ? base.name : "My theme" });
+    refresh();
+  }
+
+  function finishEdit() {
+    editingId = null;
+    setThemeDraft(null);
+    refresh();
+  }
+
+  function form(): HTMLElement {
+    const box = el("div", "theme-form");
+    const name = el("input", "pref-input theme-name-input");
+    name.type = "text";
+    name.maxLength = 24;
+    name.spellcheck = false;
+    name.placeholder = "Theme name";
+    name.value = draft!.name;
+    name.addEventListener("input", () => {
+      if (draft) draft.name = name.value;
+    });
+
+    const preview = createCodePreview(draft!);
+    const fields = el("div", "theme-fields");
+    COLORS.forEach(([key, label]) => {
+      const row = el("label", "theme-field");
+      const input = el("input", "theme-color");
+      input.type = "color";
+      input.value = draft![key];
+      input.addEventListener("input", () => {
+        if (!draft) return;
+        draft[key] = input.value;
+        draft.light = isLight(draft.bg);
+        preview.tint(draft);
+        setThemeDraft({ ...draft });
+      });
+      row.append(input, el("span", "theme-field-label", label));
+      fields.append(row);
+    });
+    const editor = el("div", "theme-editor");
+    editor.append(fields, preview.element);
+
+    const actions = el("div", "pref-actions");
+    const save = el("button", "settings-reset", "Save theme");
+    save.type = "button";
+    save.addEventListener("click", () => {
+      if (!draft) return;
+      const id = addCustom({ ...draft, name: name.value }, editingId ?? undefined);
+      editingId = null;
+      setThemeDraft(null);
+      set("theme", id);
+      notify("success", "Theme saved", `"${custom[id].name}" is now active.`);
+      refresh();
+    });
+    const cancel = el("button", "settings-reset", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", finishEdit);
+    actions.append(save, cancel);
+
+    box.append(el("p", "pref-note", editingId ? "Editing theme. The whole app previews your changes." : "New theme, starting from the current colours. The whole app previews your changes."), name, editor, actions);
+    return box;
+  }
+
+  function tools(): HTMLElement {
+    const bar = el("div", "theme-toolbar");
+    const create = el("button", "settings-reset", "New theme");
+    create.type = "button";
+    create.addEventListener("click", () => startEdit(null));
+
+    const importBox = el("span", "theme-import");
+    const code = el("input", "pref-input");
+    code.type = "text";
+    code.spellcheck = false;
+    code.placeholder = "Paste a volt-theme: code";
+    const run = el("button", "settings-reset", "Import");
+    run.type = "button";
+    const doImport = () => {
+      const theme = decodeTheme(code.value);
+      if (!theme) {
+        notify("error", "Import failed", "That is not a valid Volt theme code.");
+        return;
+      }
+      const id = addCustom(theme);
+      set("theme", id);
+      notify("success", "Theme imported", `"${theme.name}" was added and applied.`);
+      refresh();
+    };
+    run.addEventListener("click", doImport);
+    code.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") doImport();
+    });
+    importBox.append(code, run);
+    bar.append(create, importBox);
+    return bar;
+  }
+
+  if (draft) return [form()];
+
+  const mine = Object.entries(custom);
+  const entries = Object.entries(THEMES);
+  const out: HTMLElement[] = [
+    el("p", "pref-note", "Colours the whole interface and the code editor. Volt is the original look."),
+    tools(),
+  ];
+  if (mine.length) out.push(group("Your themes", mine));
+  out.push(group("Dark", entries.filter(([, t]) => !t.light)), group("Light", entries.filter(([, t]) => t.light)));
+  cards.get(themeId())?.classList.add("on");
+  return out;
+}
+
 export function createSettingsView(): HTMLElement {
   const wrapper = el("section", "view view-settings");
   const shell = el("div", "set-shell");
@@ -314,6 +577,7 @@ export function createSettingsView(): HTMLElement {
 
   const groups: { title: string; build: () => HTMLElement[] }[] = [
     ...SECTIONS.map((section) => ({ title: section.title, build: () => section.options.map(row) })),
+    { title: "Themes", build: () => themeSection(() => body.replaceChildren(...groups[current].build())) },
     { title: "AI / MCP", build: () => [mcpSection()] },
     { title: "Data", build: dataSection },
   ];
@@ -345,6 +609,7 @@ export function createSettingsView(): HTMLElement {
   });
 
   function show(index: number) {
+    if (draft) setThemeDraft(null);
     current = index;
     tabs.forEach((tab, i) => tab.classList.toggle("on", i === index));
     nav.style.setProperty("--i", String(index));

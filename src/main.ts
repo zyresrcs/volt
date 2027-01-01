@@ -13,6 +13,7 @@ import { confirmUnload } from "./confirm";
 import { createFilesPanel, openExternal, saveActive } from "./files";
 import { createTerminalPanel } from "./terminal";
 import { createDock } from "./dock";
+import { createChangelogPanel } from "./changelog";
 
 const appWindow = getCurrentWindow();
 
@@ -235,7 +236,10 @@ function createHomeView(): HTMLElement {
     hint.textContent = s.connected ? (s.ingame ? "Ready: scripts run on the game thread." : "Attached. Load a map to run scripts against the game.") : "";
   });
 
-  wrapper.append(logo, heading, text, state, steps, hint);
+  const main = document.createElement("div");
+  main.className = "home-main";
+  main.append(logo, heading, text, state, steps, hint);
+  wrapper.append(main, createChangelogPanel());
   window.setTimeout(() => wrapper.classList.add("settled"), 2600);
   return wrapper;
 }
@@ -416,6 +420,13 @@ window.addEventListener("DOMContentLoaded", () => {
   loadSettings();
   setupNavigation();
   setupNotifications();
+
+  // No browser context menu anywhere except the script list (its own menu) and the editor.
+  document.addEventListener("contextmenu", (event) => {
+    const target = event.target as Element | null;
+    if (target?.closest(".files-list, .ctx-menu, .editor-stage")) return;
+    event.preventDefault();
+  });
   void initBridgeEvents();
 });
 

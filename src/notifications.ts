@@ -1,4 +1,5 @@
 import { animate } from "./motion";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { settings } from "./settings";
 
 export type NotificationType = "error" | "warning" | "info" | "success";
@@ -10,6 +11,14 @@ interface NotificationItem {
   message: string;
   time: Date;
   read: boolean;
+  action?: NotificationAction;
+  durationMs?: number;
+}
+
+export interface NotificationAction {
+  label: string;
+  /** Opened in the default browser when the button is pressed. */
+  url: string;
 }
 
 const TOAST_DURATION_MS = 5000;
@@ -86,6 +95,23 @@ function buildEntry(item: NotificationItem, className: string): HTMLElement {
   const message = createElement("div", "notification-message", item.message);
   body.append(title, message);
 
+  const { action } = item;
+  if (action) {
+    const button = createElement("button", "notification-action", action.label) as HTMLButtonElement;
+    button.type = "button";
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openUrl(action.url).catch((error) => {
+        // Could not start the browser: keep the link usable by putting it on the clipboard.
+        void navigator.clipboard.writeText(action.url).catch(() => {});
+        notify("error", "Could not open the link", `${String(error)} The link was copied instead: ${action.url}`);
+      });
+      const toast = entry.closest<HTMLElement>(".toast");
+      if (toast) dismissToast(toast);
+    });
+    body.append(button);
+  }
+
   entry.append(icon, body);
   return entry;
 }
@@ -124,15 +150,21 @@ function dismissToast(toast: HTMLElement) {
 
 function showToast(item: NotificationItem) {
   const toast = buildEntry(item, "toast");
-  toast.addEventListener("click", () => dismissToast(toast));
+  // Pressing a toast closes it and opens the notification list.
+  toast.addEventListener("click", () => {
+    dismissToast(toast);
+    setPanelOpen(true);
+  });
   toastStack.appendChild(toast);
 
   while (toastStack.children.length > MAX_TOASTS) {
     toastStack.firstElementChild?.remove();
   }
 
+  const duration = item.durationMs ?? TOAST_DURATION_MS;
+  toast.style.setProperty("--toast-ms", `${duration}ms`);
   requestAnimationFrame(() => toast.classList.add("visible"));
-  window.setTimeout(() => dismissToast(toast), TOAST_DURATION_MS);
+  window.setTimeout(() => dismissToast(toast), duration);
 }
 
 function setPanelOpen(open: boolean) {
@@ -153,7 +185,7 @@ function clearAll() {
   renderPanel();
 }
 
-export function notify(type: NotificationType, title: string, message: string) {
+export function notify(type: NotificationType, title: string, message: string, options: { action?: NotificationAction; durationMs?: number } = {}) {
   const item: NotificationItem = {
     id: nextId++,
     type,
@@ -161,6 +193,7 @@ export function notify(type: NotificationType, title: string, message: string) {
     message,
     time: new Date(),
     read: panel.classList.contains("open"),
+    ...options,
   };
 
   items.push(item);
@@ -216,6 +249,29 @@ export function setupNotifications() {
 
   updateBadge();
   renderPanel();
+  startDiscordReminder();
+}
+
+// Once at start-up and then every few minutes, a toast with a button that opens the Discord invite in the browser.
+const DISCORD_URL = "https://discord.gg/cs7Jhuqaxd";
+const DISCORD_EVERY_MS = 5 * 60 * 1000;
+const DISCORD_FIRST_MS = 4000; // once shortly after the app starts
+const DISCORD_TOAST_MS = 15000;
+let discordTimer = 0;
+
+function showDiscordReminder() {
+  // Do not pile up: skip this round if the previous reminder is still on screen.
+  if (toastStack.querySelector(".toast .notification-action")) return;
+  notify("info", "Enjoying Volt?", "Join my Discord.", {
+    action: { label: "Join now", url: DISCORD_URL },
+    durationMs: DISCORD_TOAST_MS,
+  });
+}
+
+function startDiscordReminder() {
+  if (discordTimer) return;
+  window.setTimeout(showDiscordReminder, DISCORD_FIRST_MS);
+  discordTimer = window.setInterval(showDiscordReminder, DISCORD_EVERY_MS);
 }
 
 // source by l8z4
