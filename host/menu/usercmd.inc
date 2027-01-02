@@ -177,7 +177,7 @@ static int L_ucmd_shared_random(lua_State* s) {
 static int L_net_fakelag(lua_State* s) {   // net.fakelag(n[, keep_shots=true]) -> true | nil, reason ; n = commands to hold before one is sent, 0..14 (0 = off)
     int n = (int)luaL_checkinteger(s, 1); if (n < 0 || n > 14) return luaL_error(s, "n must be 0..14");
     if (lua_gettop(s) >= 2) FL_NOCHOKE_ON_ATTACK = lua_toboolean(s, 2) != 0;
-    if (n > 0) { const char* why = ""; if (!UcEnsureHook(&why)) { lua_pushnil(s); lua_pushstring(s, why); return 2; } HMODULE he = GetModuleHandleA("engine.dll"); const char* w2 = ""; if (!he || !MmCheckBuild((uptr)he, &w2)) { lua_pushnil(s); lua_pushstring(s, w2); return 2; } }
+    if (n > 0) { const char* why = ""; if (!UcEnsureHook(&why)) { lua_pushnil(s); lua_pushstring(s, why); return 2; } HMODULE he = GetModuleHandleA("engine.dll"); const char* w2 = ""; if (!he || (!g_mmInstalled && !MmCheckBuild((uptr)he, &w2))) { lua_pushnil(s); lua_pushstring(s, w2); return 2; } }
     g_flAmount = n; g_flCount = 0; lua_pushboolean(s, 1); return 1;
 }
 static int L_net_flstats(lua_State* s) { lua_pushinteger(s, g_flAmount); lua_pushinteger(s, (lua_Integer)g_flChoked); lua_pushinteger(s, (lua_Integer)g_flSent); lua_pushinteger(s, g_flWhy);

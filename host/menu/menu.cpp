@@ -293,6 +293,7 @@ static bool Project(const float* M, const float* p, float W, float H, ImVec2* ou
 #include "usercmd.inc"   // on("createmove"): the user command, ucmd.*
 #include "bones.inc"    // bone.*: client-side bone positions (any server)
 #include "extras.inc"    // trace.*, game.mods_online
+#include "chams.inc"
 #include "chat.inc"
 #include "autoload.inc"   // scripts that load by themselves when you are in a map      // on("chat"): chat lines through a game-event listener (removed on Unload)
 typedef void (__thiscall* FSN_t)(void*, int);
@@ -301,7 +302,7 @@ static void __fastcall hkFSN(void* self, void*, int stage) {
     ((FSN_t)g_origFSN)(self, stage);
     if (stage != 5) return;
     if (g_unload && !g_gameDown) {
-        OpenMenu(false); LuaClose(); SpeedRestore(); MmRemove(); UcRemove(); ChRemove(); ExtrasRemove(); Restore(g_slotFSN, g_origFSN); Restore(g_slotCM, g_origCM);
+        OpenMenu(false); LuaClose(); SpeedRestore(); MmRemove(); UcRemove(); ChRemove(); ExtrasRemove(); ChamsRemove(); Restore(g_slotFSN, g_origFSN); Restore(g_slotCM, g_origCM);
         ((VP_t)VT(g_cvar)[7])(g_cvar, (void*)g_cmdMem); Log("game-side teardown done (hooks restored, command unregistered)"); g_gameDown = true;
         if (!g_imInit && !g_renderDown) { UninstallInline(g_iPresent); UninstallInline(g_iReset); UninstallInline(g_iSwap); g_renderDown = true; Log("render side never started: D3D9 hooks restored from the game thread"); CloseHandle(CreateThread(nullptr, 0, UnloadThread, nullptr, 0, nullptr)); }
         return;

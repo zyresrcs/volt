@@ -142,7 +142,7 @@ static int L_ev_listen(lua_State* s) {
 }
 static int L_ev_unlisten(lua_State* s) { std::lock_guard<std::mutex> l(g_evMx); g_evSpec.erase(luaL_checkstring(s, 1)); lua_pushboolean(s, 1); return 1; }   // the engine keeps the listener; events without a spec are ignored
 static const luaL_Reg g_evFns[] = { { "listen", L_ev_listen }, { "unlisten", L_ev_unlisten }, { nullptr, nullptr } };
-static void ChRegister(lua_State* s) { Reg(s, "events", g_evFns); ExtrasRegister(s); }
+static void ChRegister(lua_State* s) { Reg(s, "events", g_evFns); ExtrasRegister(s); ChamsRegister(s); }
 static void EvDrain() {
     std::deque<EvMsg> q; { std::lock_guard<std::mutex> l(g_evMx); q.swap(g_evQ); }
     if (q.empty() || !L) return;
