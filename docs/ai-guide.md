@@ -142,3 +142,14 @@ Two facts that matter when you write scripts:
 * Buttons (`+attack`, `+jump`...) sent with `cmd.client` only reach the game while the **game window is the active window**; with another window in front they are ignored. Check this first when a firing or movement test shows zero.
 * `cvar.set` writes the **numeric** value and skips the change callback; `cvar.get` and `cvar.info(name).value` follow it, but `cvar.get_string` and `cvar.info(name).string` keep the old text. Use `cmd.client("name value")` when you need the engine's normal path.
 * Many of these variables are cheat-flagged: on a listen server you host, run `sv_cheats 1` first.
+
+## 12. Chams
+
+`chams.*` colours models through a hook of `IVModelRender::DrawModelExecute`. Call `chams.enable(true)` once, then every frame call `chams.clear()` and `chams.set(index, vr,vg,vb, hr,hg,hb, va, ha, through_walls)` for each entity to colour (the entry expires after 400 ms). Use `chams.rule("models/infected/common", ...)` for models that are not matched by entity index. Facts that matter:
+
+* Players are matched by entity index; special infected classes are named `Hunter`, `Smoker`, `Charger` and so on, so use `ent.team` and `ent.zombie_class`, not the class name.
+* Common infected skip `DrawModelExecute` while the engine's fast path is on. `cvar.set("cl_modelfastpath", 0)` makes them reach the hook (measured: 10,357 draws); set it back to its old value when chams is off.
+* The viewmodel arms and the held weapon are `CTerrorViewModel` entities: pass their index to colour them.
+* `chams.material(1)` lit, `chams.material(2)` flat. The behind-wall pass is always flat and translucent.
+* `chams.unreadable()` reports the models the hook could not read a path for.
+* Needs the host built from `menu/chams.inc`; a host without it has no `chams` table. Removed on Unload.

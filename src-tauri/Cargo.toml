@@ -1,6 +1,6 @@
 [package]
 name = "volt"
-version = "0.1.3"
+version = "0.1.4"
 description = "Lua scripting for Left 4 Dead 2 (offline, -insecure)"
 authors = ["l8z4"]
 edition = "2024"

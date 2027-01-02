@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4
+
+### Added
+- Chams: `chams.enable`, `chams.set`, `chams.rule`, `chams.rules_clear`, `chams.clear`, `chams.material`, `chams.state`, `chams.seen`, `chams.models` and `chams.unreadable` colour models through the game's model renderer, with a separate colour for the part behind walls. The editor autocompletes them and the AI guide documents them.
+- `docs/HOST_API_EXTENSION.md`: notes on extending the host, with each claim marked as measured, unverified, hypothesis or observed. It includes measured results for `net.fakelag`, `net.multimove`, chams and `m_vecPunchAngle`.
+
+### Fixed
+- `net.fakelag` refused to start ("CL_Move prologue differs") once `net.multimove` had installed its own `CL_Move` hook. It now recognises that hook and works.
+
 ## 0.1.3
 
 ### Added
